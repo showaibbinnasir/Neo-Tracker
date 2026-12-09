@@ -1,0 +1,415 @@
+// App controller: list, details, tabs, 3D view and path map wiring.
+import {
+  LD_KM, AU_KM, EARTH_R, nowJd, fmtUtc, fmtDuration, eclToRaDec, fmtRa, fmtDec, vlen,
+} from './astro.js';
+import { loadApproaches, loadDetails, loadTrajectory, toCsv, fmtKm, fmtSize, hasApi } from './data.js';
+import { View3D, fmtDist } from './view3d.js';
+import { PathView } from './pathview.js';
+import { renderUnits } from './units.js';
+import { initUpdates } from './updates.js';
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const state = {
+  rows: [],
+  origin: null,
+  selected: null,       // approach record
+  details: new Map(),   // des -> details
+  trajs: new Map(),     // des -> trajectory
+  tab: 'data',
+  view: null,
+  paths: null,
+};
+
+// ------------------------------------------------------------------ boot
+init();
+
+async function init() {
+  try {
+    state.view = new View3D($('#view3d'));
+  } catch (err) {
+    state.view = null3d();
+    $('#view3d').innerHTML = `<div class="empty" style="padding:80px;text-align:center;color:#8a9bb3">3D view unavailable: this computer could not create a WebGL context.<br>Update your graphics driver, or try starting with <code>--use-angle=d3d11</code>.<br><small>${esc(err.message)}</small></div>`;
+  }
+  state.paths = new PathView($('#path-canvas'));
+  state.paths.onSelect = (des) => { const ap = state.rows.find((r) => r.des === des); if (ap) select(ap); };
+  state.view.onChange(updateHud);
+
+  $$('#tabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  $('#btn-refresh').addEventListener('click', () => refresh(true));
+  ['#f-days', '#f-ld'].forEach((s) => $(s).addEventListener('change', () => refresh(false)));
+  $('#f-sort').addEventListener('change', renderList);
+  $('#f-search').addEventListener('input', renderList);
+  $('#btn-csv').addEventListener('click', exportCsv);
+  wire3dControls();
+  wirePathControls();
+  setInterval(tickCountdown, 1000);
+  initUpdates({ toast });
+  await refresh(false);
+}
+
+function null3d() {
+  const noop = () => {};
+  return { enc: null, playing: false, window: [0, 1], onChange: noop, setActive: noop, setEncounter: noop, setCameraMode: noop, lookAtEarth: noop, setPlaying: noop, setSpeed: noop, jumpToCA: noop, setTime: noop, setCometEffects: noop, loadObj: noop, resetShape: noop };
+}
+
+function toast(msg, ms = 4500) {
+  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+function setTab(tab) {
+  state.tab = tab;
+  $$('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  $$('.tab').forEach((t) => t.classList.toggle('active', t.id === `tab-${tab}`));
+  state.view.setActive(tab === '3d');
+  state.paths.setActive(tab === 'paths');
+  if (tab === '3d' && state.selected) ensure3d(state.selected);
+  if (tab === 'paths') syncPaths();
+  if (tab === 'units') renderUnitsTab();
+}
+
+// ------------------------------------------------------------------ list
+async function refresh(force) {
+  const days = Number($('#f-days').value);
+  const opts = { daysAhead: Math.abs(days), daysBack: days < 0 ? Math.abs(days) : 0, maxLD: Number($('#f-ld').value), force };
+  $('#list').innerHTML = '<div class="msg">Loading close approaches from NASA/JPL…</div>';
+  const res = await loadApproaches(opts);
+  state.rows = res.rows;
+  state.origin = res.origin;
+  const pill = $('#status-pill');
+  pill.className = 'pill ' + (res.origin === 'live' ? 'live' : res.origin === 'demo' ? 'demo' : 'cache');
+  pill.textContent = res.origin === 'live' ? 'Live · NASA/JPL'
+    : res.origin === 'demo' ? 'DEMO DATA (offline)'
+      : `Cached · ${new Date(res.savedAt).toLocaleString()}`;
+  if (res.note) toast(res.note, 7000);
+  renderList();
+  if (!state.selected || !state.rows.find((r) => r.des === state.selected.des)) {
+    const next = upcoming(state.rows);
+    if (next) select(next);
+    else { state.selected = null; renderDetails(); }
+  }
+}
+
+function upcoming(rows) {
+  const now = nowJd();
+  return rows.filter((r) => r.jd >= now).sort((a, b) => a.jd - b.jd)[0] || rows[0];
+}
+
+function sortedRows() {
+  const q = $('#f-search').value.trim().toLowerCase();
+  const key = $('#f-sort').value;
+  const rows = state.rows.filter((r) => !q || r.name.toLowerCase().includes(q) || r.des.toLowerCase().includes(q));
+  const f = { date: (r) => r.jd, dist: (r) => r.distKm, size: (r) => -(r.diameterKm || 0), speed: (r) => -r.vRel }[key];
+  return rows.sort((a, b) => f(a) - f(b));
+}
+
+function renderList() {
+  const rows = sortedRows();
+  const L = $('#list');
+  $('#list-count').textContent = `${rows.length} object${rows.length === 1 ? '' : 's'}`;
+  if (!rows.length) { L.innerHTML = '<div class="msg">No close approaches match these filters. Try a longer window or a larger distance.</div>'; return; }
+  const maxLD = Number($('#f-ld').value);
+  const now = nowJd();
+  L.innerHTML = rows.map((r) => {
+    const sel = state.selected && state.selected.des === r.des;
+    const past = r.jd < now;
+    const det = state.details.get(r.des);
+    const pha = det && det.pha;
+    const closeness = Math.max(0.04, 1 - Math.log10(1 + r.distLD * 9 / maxLD) / Math.log10(10));
+    return `<div class="item${sel ? ' sel' : ''}" data-des="${esc(r.des)}" style="${past ? 'opacity:.6' : ''}">
+      <div class="nm">${esc(r.name)} ${r.demo ? '<span class="badge demo">DEMO</span>' : ''}${pha ? '<span class="badge pha">PHA</span>' : ''}${r.isComet ? '<span class="badge comet">comet</span>' : ''}</div>
+      <div class="dist">${r.distLD.toFixed(2)} LD</div>
+      <div class="dt">${esc(fmtUtc(r.jd))}${past ? ' · passed' : ''}</div>
+      <div class="sub">${fmtKm(r.distKm)} · ${r.vRel.toFixed(1)} km/s · ${fmtSize(r)}</div>
+      <div class="bar"><i style="width:${(closeness * 100).toFixed(0)}%"></i></div>
+    </div>`;
+  }).join('');
+  $$('#list .item').forEach((el) => el.addEventListener('click', () => select(state.rows.find((r) => r.des === el.dataset.des))));
+}
+
+function exportCsv() {
+  const blob = new Blob([toCsv(sortedRows())], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `close-approaches-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ------------------------------------------------------------------ selection
+async function select(ap) {
+  state.selected = ap;
+  renderList();
+  renderDetails();
+  state.paths.setSelected(ap.des);
+  if (state.tab === '3d') ensure3d(ap);   // shows the loader straight away
+  if (state.tab === 'units') renderUnitsTab();
+  const det = await getDetails(ap);
+  if (state.selected !== ap) return;
+  renderList();
+  renderDetails();
+  await getTraj(ap, det);
+  if (state.selected !== ap) return;
+  renderDetails();
+  if (state.tab === 'paths') syncPaths();
+  if (state.tab === 'units') renderUnitsTab();
+}
+
+// Each object is fetched once; callers share the same pending promise.
+const pending = { det: new Map(), traj: new Map() };
+
+function getDetails(ap) {
+  if (state.details.has(ap.des)) return Promise.resolve(state.details.get(ap.des));
+  if (!pending.det.has(ap.des)) {
+    pending.det.set(ap.des, loadDetails(ap).then((d) => { state.details.set(ap.des, d); pending.det.delete(ap.des); return d; }));
+  }
+  return pending.det.get(ap.des);
+}
+
+function getTraj(ap, det) {
+  if (state.trajs.has(ap.des)) return Promise.resolve(state.trajs.get(ap.des));
+  if (!pending.traj.has(ap.des)) {
+    pending.traj.set(ap.des, loadTrajectory(ap, det && !det.error ? det : null)
+      .then((t) => { state.trajs.set(ap.des, t); pending.traj.delete(ap.des); return t; }));
+  }
+  return pending.traj.get(ap.des);
+}
+
+// ---- 3D loader (rotating Moon) ----
+let loadToken = 0;
+function showLoader(title, step) {
+  const L = $('#loading3d');
+  L.hidden = false;
+  $('#ml-title').textContent = title;
+  $('#ml-step').textContent = step;
+}
+function hideLoader() { $('#loading3d').hidden = true; }
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+async function ensure3d(ap) {
+  if (state.view.enc && state.view.enc.ap.des === ap.des) { hideLoader(); return; }
+  const token = ++loadToken;
+  const live = () => token === loadToken && state.selected === ap;
+  const cachedAll = state.details.has(ap.des) && state.trajs.has(ap.des);
+  showLoader(ap.name, cachedAll ? 'Building 3D model…' : 'Fetching orbit & physical data (JPL SBDB)…');
+  const det = await getDetails(ap);
+  if (!live()) return;
+  if (!state.trajs.has(ap.des)) showLoader(ap.name, 'Fetching trajectory vectors (JPL Horizons)…');
+  const traj = await getTraj(ap, det);
+  if (!live()) return;
+  showLoader(ap.name, 'Building 3D model & scene…');
+  await nextFrame(); // let the loader paint before the heavy, synchronous build
+  if (!live()) return;
+  state.view.setEncounter({ ap, details: det && !det.error ? det : null, traj });
+  $('#chk-comet').checked = state.view.cometOn;
+  await nextFrame();
+  if (live()) hideLoader();
+}
+
+// ------------------------------------------------------------------ details panel
+function renderDetails() {
+  const ap = state.selected;
+  const D = $('#details');
+  if (!ap) { D.innerHTML = '<div class="empty">Select an object from the list.</div>'; return; }
+  const det = state.details.get(ap.des);
+  const traj = state.trajs.get(ap.des);
+  const phys = (det && det.phys) || {};
+  const sizeTxt = fmtSize(ap);
+  const sizeSub = ap.diameterEstimated ? `estimated from H=${ap.H} (${fmtRange(ap.diameterRange)})` : 'measured diameter';
+
+  let pos = '<div class="note">Loading trajectory…</div>';
+  if (traj) {
+    const ca = traj.ca;
+    const rd = eclToRaDec(ca.p);
+    const src = { horizons: 'JPL Horizons (geocentric vectors)', kepler: 'Approximate (two-body Kepler)', estimate: 'Rough estimate', demo: 'Synthetic (demo)' }[traj.source];
+    pos = `<div class="kv">
+      <div>Time of closest point</div><div>${fmtUtc(ca.jd, true)}</div>
+      <div>Distance from Earth's centre</div><div>${fmtDist(ca.dist)}</div>
+      <div>Height above surface</div><div>${fmtKm(ca.dist - EARTH_R)}</div>
+      <div>X (→ vernal equinox)</div><div>${ca.p[0].toFixed(0)} km</div>
+      <div>Y</div><div>${ca.p[1].toFixed(0)} km</div>
+      <div>Z (→ ecliptic north)</div><div>${ca.p[2].toFixed(0)} km</div>
+      <div>Velocity (vx, vy, vz)</div><div>${ca.v.map((x) => x.toFixed(3)).join(', ')} km/s</div>
+      <div>Sky position (RA / Dec)</div><div>${fmtRa(rd.ra)} / ${fmtDec(rd.dec)}</div>
+      <div>Source</div><div>${src}</div>
+    </div>
+    <div class="note ${traj.source === 'horizons' ? '' : 'warn'}">${esc(traj.note)}. Frame: geocentric ecliptic J2000.</div>`;
+  }
+
+  let orbit = '<div class="note">Loading orbit…</div>';
+  if (det && det.error) orbit = `<div class="note warn">Could not load details: ${esc(det.error)}</div>`;
+  else if (det) {
+    const o = det.orbit;
+    orbit = `<div class="kv">
+      <div>Orbit class</div><div>${esc(det.orbitClass ? `${det.orbitClass.name} (${det.orbitClass.code})` : '—')}</div>
+      <div>Near-Earth / Hazardous</div><div>${det.neo ? 'NEO' : 'not NEO'} · ${det.pha ? '<b style="color:#ff8a70">potentially hazardous</b>' : 'not PHA'}</div>
+      <div>Earth MOID</div><div>${o.moid != null ? `${Number(o.moid).toPrecision(4)} au (${fmtKm(o.moid * AU_KM)})` : '—'}</div>
+      <div>Observed</div><div>${esc(o.firstObs || '?')} → ${esc(o.lastObs || '?')} (${o.nObs ?? '?'} obs)</div>
+      <div>Orbit quality (U)</div><div>${esc(o.conditionCode ?? '—')} <span class="muted">(0 = best, 9 = worst)</span></div>
+    </div>
+    <table class="el" style="margin-top:10px"><tr><th>Element</th><th>Value</th><th>Units</th><th>Description</th></tr>
+      ${o.elementList.map((e) => `<tr><td>${esc(e.label)}</td><td>${esc(e.value)}</td><td>${esc(e.units || '')}</td><td class="muted">${esc(e.title)}</td></tr>`).join('')}
+    </table>`;
+  }
+
+  const physRows = Object.entries(phys).map(([k, v]) => `<div>${esc(v.title || k)}</div><div>${esc(v.value)} ${esc(v.units || '')}</div>`).join('');
+  const jplUrl = `https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=${encodeURIComponent(ap.des)}`;
+  const now = nowJd();
+
+  D.innerHTML = `
+    <div class="d-head">
+      <div>
+        <h1>${esc(ap.name)} ${ap.demo ? '<span class="badge demo">DEMO</span>' : ''} ${det && det.pha ? '<span class="badge pha">PHA</span>' : ''}</h1>
+        <div class="meta">${esc(det && det.fullname ? det.fullname : ap.fullname)} · designation ${esc(ap.des)}</div>
+      </div>
+      <div class="d-actions">
+        <button class="btn primary" id="go-3d">Open in 3D</button>
+        <button class="btn" id="go-path">Show path</button>
+        ${ap.demo ? '' : `<a class="btn" href="${jplUrl}" target="_blank" style="text-decoration:none">JPL page ↗</a>`}
+      </div>
+    </div>
+    <div class="big">
+      <div class="stat"><div class="k">Closest approach</div><div class="v" id="countdown">${fmtDuration(ap.jd - now)}</div><div class="s">${fmtUtc(ap.jd)} ± ${esc(ap.tSigma)}</div></div>
+      <div class="stat"><div class="k">Distance</div><div class="v">${ap.distLD.toFixed(3)} LD</div><div class="s">${fmtKm(ap.distKm)} · ${ap.distAu.toFixed(6)} au</div></div>
+      <div class="stat"><div class="k">Speed vs Earth</div><div class="v">${ap.vRel.toFixed(2)} km/s</div><div class="s">${(ap.vRel * 3600).toLocaleString('en-GB', { maximumFractionDigits: 0 })} km/h · v∞ ${ap.vInf.toFixed(2)} km/s</div></div>
+      <div class="stat"><div class="k">Size</div><div class="v">${sizeTxt}</div><div class="s">${sizeSub}</div></div>
+    </div>
+    <div class="cards">
+      <div class="card"><h3>Close approach (JPL CAD)</h3><div class="kv">
+        <div>Time (TDB ≈ UTC)</div><div>${esc(ap.cd)}</div>
+        <div>Time uncertainty (3σ)</div><div>${esc(ap.tSigma)}</div>
+        <div>Nominal distance</div><div>${fmtDist(ap.distKm)}</div>
+        <div>3σ distance range</div><div>${fmtKm(ap.distMinKm)} – ${fmtKm(ap.distMaxKm)}</div>
+        <div>Relative speed</div><div>${ap.vRel.toFixed(3)} km/s</div>
+        <div>Speed without Earth's pull (v∞)</div><div>${ap.vInf.toFixed(3)} km/s</div>
+        <div>Absolute magnitude H</div><div>${ap.H ?? '—'}</div>
+        <div>Orbit solution</div><div>${esc(ap.orbitId)}</div>
+      </div></div>
+      <div class="card"><h3>Position at closest approach</h3>${pos}</div>
+      <div class="card"><h3>Orbit (JPL SBDB)</h3>${orbit}</div>
+      <div class="card"><h3>Physical data</h3>${physRows ? `<div class="kv">${physRows}</div>` : '<div class="note">JPL lists no physical parameters for this object. The 3D view uses a procedural shape sized from H.</div>'}</div>
+    </div>`;
+  $('#go-3d').addEventListener('click', () => setTab('3d'));
+  $('#go-path').addEventListener('click', () => setTab('paths'));
+}
+
+function fmtRange(r) { if (!r) return ''; const f = (km) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`); return `${f(r[0])}–${f(r[1])}`; }
+
+function tickCountdown() {
+  const el = $('#countdown');
+  if (el && state.selected) el.textContent = fmtDuration(state.selected.jd - nowJd());
+}
+
+// ------------------------------------------------------------------ 3D controls
+function wire3dControls() {
+  const v = state.view;
+  $$('#cam-mode button').forEach((b) => b.addEventListener('click', () => {
+    $$('#cam-mode button').forEach((x) => x.classList.toggle('active', x === b));
+    v.setCameraMode(b.dataset.mode, true);
+  }));
+  $('#btn-look').addEventListener('click', () => v.lookAtEarth());
+  $('#btn-play').addEventListener('click', () => v.setPlaying(!v.playing));
+  $('#sel-speed').addEventListener('change', (e) => v.setSpeed(Number(e.target.value)));
+  $('#btn-ca').addEventListener('click', () => v.jumpToCA());
+  $('#time-slider').addEventListener('input', (e) => {
+    if (!v.enc) return;
+    const [a, b] = v.window; v.setTime(a + (b - a) * (Number(e.target.value) / 1000));
+  });
+  $('#chk-comet').addEventListener('change', (e) => v.setCometEffects(e.target.checked));
+  $('#chk-labels').addEventListener('change', (e) => { v.showLabels = e.target.checked; });
+  $('#file-obj').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try { v.loadObj(await f.text(), f.name); toast(`Loaded shape model ${f.name}`); } catch (err) { toast(`Could not load ${f.name}: ${err.message}`); }
+    e.target.value = '';
+  });
+  $('#btn-reset-shape').addEventListener('click', () => v.resetShape());
+  window.addEventListener('keydown', (e) => {
+    if (state.tab !== '3d' || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.code === 'Space') { e.preventDefault(); v.setPlaying(!v.playing); }
+    if (e.key === '1') $('#cam-mode [data-mode=earth]').click();
+    if (e.key === '2') $('#cam-mode [data-mode=chase]').click();
+    if (e.key === '3') $('#cam-mode [data-mode=cockpit]').click();
+    if (e.key === 'c' || e.key === 'C') v.jumpToCA();
+  });
+}
+
+const HINTS = {
+  earth: 'Drag to orbit Earth · scroll to zoom · right-drag to pan.',
+  chase: 'Camera follows the object. Drag to look around it · scroll to zoom in to its surface or out to see Earth.',
+  cockpit: 'You are on the object. Drag to look around · scroll to zoom the lens · "Look at Earth" re-locks on Earth.',
+};
+
+function updateHud(s) {
+  const H = $('#hud');
+  if (!s.ready) { H.innerHTML = '<div class="muted">Select an object to start.</div>'; return; }
+  const v = state.view;
+  const ap = v.enc.ap;
+  const t = v.enc.traj;
+  const toCa = s.caJd - s.jd;
+  H.innerHTML = `
+    <h2>${esc(ap.name)}</h2>
+    <div class="src ${t.source === 'horizons' ? '' : 'warn'}">${esc(t.note)}</div>
+    <div class="big-d">${fmtDist(s.dist)}</div>
+    <div class="row"><span>Above Earth's surface</span><span>${fmtKm(s.alt)}</span></div>
+    <div class="row"><span>Speed vs Earth</span><span>${s.speedKms.toFixed(2)} km/s</span></div>
+    <div class="row"><span>Distance to Moon</span><span>${fmtKm(s.moonDist)}</span></div>
+    <div class="row"><span>Closest approach</span><span>${Math.abs(toCa) < 1 / 1440 ? 'NOW' : (toCa > 0 ? 'in ' : '') + fmtDuration(toCa).replace(/^[+-]/, '') + (toCa < 0 ? ' ago' : '')}</span></div>
+    <div class="row"><span>Size / spin</span><span>${(s.radiusKm * 2000).toFixed(0)} m · ${s.rotPeriodH.toFixed(1)} h</span></div>
+    <div class="row"><span>Shape</span><span>${esc(s.shapeSource)}${s.axes ? ' (JPL axis ratios)' : ''}</span></div>`;
+  $('#time-label').textContent = fmtUtc(s.jd, true);
+  $('#btn-play').textContent = s.playing ? '❚❚' : '▶';
+  const [a, b] = s.window;
+  const slider = $('#time-slider');
+  if (document.activeElement !== slider) slider.value = String(Math.round(((s.jd - a) / (b - a)) * 1000));
+  $('#cam-hint').textContent = HINTS[s.mode];
+  $$('#cam-mode button').forEach((x) => x.classList.toggle('active', x.dataset.mode === s.mode));
+  $('#chk-comet').checked = !!s.cometOn;
+}
+
+// ------------------------------------------------------------------ path map
+function wirePathControls() {
+  $$('#proj button').forEach((b) => b.addEventListener('click', () => {
+    $$('#proj button').forEach((x) => x.classList.toggle('active', x === b));
+    state.paths.setProjection(b.dataset.proj);
+  }));
+  $('#btn-fit').addEventListener('click', () => state.paths.fit(false));
+  $('#btn-fit-sel').addEventListener('click', () => state.paths.fit(true));
+  $('#btn-load-all').addEventListener('click', loadAllPaths);
+}
+
+function syncPaths() {
+  const items = sortedRows().filter((r) => state.trajs.has(r.des)).map((ap) => ({ ap, traj: state.trajs.get(ap.des) }));
+  const first = !state.paths.items.length && items.length;
+  state.paths.setItems(items);
+  state.paths.setSelected(state.selected && state.selected.des);
+  if (first) state.paths.fit(false);
+}
+
+async function loadAllPaths() {
+  const btn = $('#btn-load-all'); btn.disabled = true;
+  const rows = sortedRows().slice(0, 40);
+  let k = 0;
+  for (const ap of rows) {
+    k++;
+    $('#paths-progress').textContent = `Loading ${k}/${rows.length}: ${ap.name}`;
+    const det = await getDetails(ap);
+    await getTraj(ap, det);
+    syncPaths();
+  }
+  $('#paths-progress').textContent = `${rows.length} paths loaded${state.rows.length > 40 ? ' (first 40 in list order)' : ''}`;
+  btn.disabled = false;
+  state.paths.fit(false);
+  renderList();
+}
+
+function renderUnitsTab() {
+  const ap = state.selected;
+  renderUnits($('#units'), {
+    ap, det: ap && state.details.get(ap.des), traj: ap && state.trajs.get(ap.des), maxLD: Number($('#f-ld').value),
+  });
+}
+
+window.__neo = state; // handy for debugging in DevTools

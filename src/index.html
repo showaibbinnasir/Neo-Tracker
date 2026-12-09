@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-7m0J8k5nQZpdK1H/gzYiOHOtB0JGwHYdZg0DoX51+uE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:">
+  <title>NEO Tracker</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/": "./vendor/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo"></span>NEO Tracker <small>close approaches to Earth</small></div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="data" class="active">Data</button>
+      <button data-tab="3d">3D View</button>
+      <button data-tab="paths">Path Map</button>
+      <button data-tab="units">Units</button>
+    </nav>
+    <div class="status">
+      <span id="status-pill" class="pill">—</span>
+      <button id="btn-refresh" class="btn" title="Fetch fresh data from NASA/JPL">⟳ Refresh</button>
+      <button id="btn-version" class="btn ver" title="Check for updates">v…</button>
+    </div>
+    <div id="update-panel" class="update-panel" hidden></div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="filters">
+        <label>Window
+          <select id="f-days">
+            <option value="7">Next 7 days</option>
+            <option value="30" selected>Next 30 days</option>
+            <option value="60">Next 60 days</option>
+            <option value="180">Next 6 months</option>
+            <option value="365">Next year</option>
+            <option value="-30">Past 30 days + next 30</option>
+          </select>
+        </label>
+        <label>Max distance
+          <select id="f-ld">
+            <option value="1">1 LD</option>
+            <option value="5">5 LD</option>
+            <option value="10" selected>10 LD</option>
+            <option value="20">20 LD</option>
+            <option value="50">50 LD</option>
+          </select>
+        </label>
+        <label>Sort
+          <select id="f-sort">
+            <option value="date">Date</option>
+            <option value="dist">Distance</option>
+            <option value="size">Size</option>
+            <option value="speed">Speed</option>
+          </select>
+        </label>
+        <input id="f-search" type="search" placeholder="Search name…">
+      </div>
+      <div class="list" id="list"></div>
+      <div class="list-foot">
+        <span id="list-count">0 objects</span>
+        <button id="btn-csv" class="btn small">Export CSV</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- DATA -->
+      <section id="tab-data" class="tab active">
+        <div id="details" class="details">
+          <div class="empty">Select an object from the list.</div>
+        </div>
+      </section>
+
+      <!-- 3D -->
+      <section id="tab-3d" class="tab">
+        <div id="view3d" class="view3d"></div>
+        <div class="hud" id="hud"></div>
+        <div class="cam-panel">
+          <div class="seg" id="cam-mode">
+            <button data-mode="earth">Earth</button>
+            <button data-mode="chase" class="active">Chase</button>
+            <button data-mode="cockpit">Cockpit</button>
+          </div>
+          <button id="btn-look" class="btn small">◎ Look at Earth</button>
+          <div class="sep"></div>
+          <label class="chk"><input type="checkbox" id="chk-comet"> Comet coma &amp; tail</label>
+          <label class="chk"><input type="checkbox" id="chk-labels" checked> Labels</label>
+          <label class="btn small file">Load shape (.obj)<input type="file" id="file-obj" accept=".obj"></label>
+          <button id="btn-reset-shape" class="btn small">Procedural shape</button>
+          <div class="hint" id="cam-hint"></div>
+        </div>
+        <div class="timeline">
+          <button id="btn-play" class="btn play">▶</button>
+          <select id="sel-speed" title="Simulation speed">
+            <option value="1">1×</option>
+            <option value="60">1 min/s</option>
+            <option value="600">10 min/s</option>
+            <option value="3600" selected>1 h/s</option>
+            <option value="21600">6 h/s</option>
+            <option value="86400">1 day/s</option>
+          </select>
+          <input id="time-slider" type="range" min="0" max="1000" value="500">
+          <button id="btn-ca" class="btn small">⤓ Closest approach</button>
+          <span id="time-label" class="time-label">—</span>
+        </div>
+        <div class="loading" id="loading3d" hidden>
+          <div class="moon-loader" role="status" aria-live="polite">
+            <div class="ml-stage">
+              <div class="ml-orbit"><span class="ml-rock"></span></div>
+              <div class="ml-moon"><div class="ml-surface"></div><div class="ml-shade"></div></div>
+            </div>
+            <div class="ml-title" id="ml-title">Loading…</div>
+            <div class="ml-step" id="ml-step"></div>
+            <div class="ml-dots"><i></i><i></i><i></i></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PATHS -->
+      <section id="tab-paths" class="tab">
+        <div class="path-wrap"><canvas id="path-canvas"></canvas></div>
+        <div class="path-toolbar">
+          <div class="seg" id="proj">
+            <button data-proj="top" class="active">Top</button>
+            <button data-proj="side">Side</button>
+            <button data-proj="front">Front</button>
+          </div>
+          <button id="btn-fit" class="btn small">Fit all</button>
+          <button id="btn-fit-sel" class="btn small">Fit selected</button>
+          <button id="btn-load-all" class="btn small">Load all paths</button>
+          <span id="paths-progress" class="muted"></span>
+        </div>
+      </section>
+      <!-- UNITS -->
+      <section id="tab-units" class="tab">
+        <div id="units" class="units"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

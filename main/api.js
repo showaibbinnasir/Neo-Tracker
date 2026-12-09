@@ -1,0 +1,185 @@
+// JPL API client with disk cache. Runs in the Electron main process.
+// Uses Electron's net.fetch (Chromium network stack, honours Windows proxy settings)
+// and falls back to Node's global fetch when run outside Electron (tests).
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+let netFetch = globalThis.fetch;
+try { const { net } = require('electron'); if (net && net.fetch) netFetch = net.fetch.bind(net); } catch (_) { /* not in electron */ }
+
+const CAD_URL = 'https://ssd-api.jpl.nasa.gov/cad.api';
+const SBDB_URL = 'https://ssd-api.jpl.nasa.gov/sbdb.api';
+const HORIZONS_URL = 'https://ssd.jpl.nasa.gov/api/horizons.api';
+
+const HOUR = 3600e3;
+const TTL = { cad: 3 * HOUR, sbdb: 7 * 24 * HOUR, horizons: 7 * 24 * HOUR };
+
+let cacheDir = null;
+
+function init(dir) {
+  cacheDir = dir;
+  fs.mkdirSync(cacheDir, { recursive: true });
+}
+
+function cachePath(kind, key) {
+  const h = crypto.createHash('sha1').update(key).digest('hex').slice(0, 16);
+  return path.join(cacheDir, `${kind}-${h}.json`);
+}
+
+function readCache(kind, key) {
+  if (!cacheDir) return null;
+  try { return JSON.parse(fs.readFileSync(cachePath(kind, key), 'utf8')); } catch (_) { return null; }
+}
+
+function writeCache(kind, key, data) {
+  if (!cacheDir) return;
+  try { fs.writeFileSync(cachePath(kind, key), JSON.stringify({ savedAt: Date.now(), data })); } catch (_) { /* ignore */ }
+}
+
+function clearCache() {
+  if (!cacheDir) return 0;
+  let n = 0;
+  for (const f of fs.readdirSync(cacheDir)) { if (f.endsWith('.json')) { fs.unlinkSync(path.join(cacheDir, f)); n++; } }
+  return n;
+}
+
+async function httpJson(url) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 45e3);
+  try {
+    const res = await netFetch(url, { signal: ctrl.signal, headers: { 'User-Agent': 'NEO-Tracker/1.0' } });
+    const text = await res.text();
+    let json;
+    try { json = JSON.parse(text); } catch (_) { throw new Error(`Bad response (${res.status}): ${text.slice(0, 200)}`); }
+    if (!res.ok) throw new Error(json.message || json.error || `HTTP ${res.status}`);
+    return json;
+  } finally { clearTimeout(t); }
+}
+
+// Wraps a fetch with cache: fresh cache -> return; else fetch; on failure -> stale cache if any.
+async function cached(kind, key, fetcher, force = false) {
+  const c = readCache(kind, key);
+  if (!force && c && Date.now() - c.savedAt < TTL[kind]) return { ok: true, origin: 'cache', savedAt: c.savedAt, data: c.data };
+  try {
+    const data = await fetcher();
+    writeCache(kind, key, data);
+    return { ok: true, origin: 'live', savedAt: Date.now(), data };
+  } catch (err) {
+    if (c) return { ok: true, origin: 'stale-cache', savedAt: c.savedAt, data: c.data, warning: String(err.message || err) };
+    return { ok: false, error: String(err.message || err) };
+  }
+}
+
+// ---- Close-approach list (CAD) ---------------------------------------------
+// opts: { daysAhead, daysBack, maxLD, body, limit, force }
+function closeApproaches(opts = {}) {
+  const p = new URLSearchParams();
+  const daysAhead = Math.max(1, Math.min(3650, opts.daysAhead || 60));
+  if (opts.daysBack) {
+    const d = new Date(Date.now() - opts.daysBack * 86400e3);
+    p.set('date-min', d.toISOString().slice(0, 10));
+  } else p.set('date-min', 'now');
+  p.set('date-max', `+${daysAhead}`);
+  p.set('dist-max', `${opts.maxLD || 20}LD`);
+  p.set('sort', 'date');
+  p.set('diameter', 'true');
+  p.set('fullname', 'true');
+  if (opts.limit) p.set('limit', String(opts.limit));
+  const url = `${CAD_URL}?${p.toString()}`;
+  return cached('cad', url, async () => {
+    const j = await httpJson(url);
+    const fields = j.fields || [];
+    const rows = (j.data || []).map((r) => Object.fromEntries(fields.map((f, i) => [f, r[i]])));
+    return { count: j.count || 0, rows };
+  }, opts.force);
+}
+
+// ---- Object details (SBDB) -------------------------------------------------
+function sbdbLookup(des) {
+  const url = `${SBDB_URL}?${new URLSearchParams({ sstr: des, 'phys-par': '1' })}`;
+  return cached('sbdb', url, async () => {
+    const j = await httpJson(url);
+    if (j.list) throw new Error(`Ambiguous designation "${des}"`);
+    const o = j.object || {};
+    const orbit = j.orbit || {};
+    const el = {};
+    for (const e of orbit.elements || []) el[e.name] = e.value != null ? Number(e.value) : null;
+    const phys = {};
+    for (const pp of j.phys_par || []) phys[pp.name] = { value: pp.value, units: pp.units, title: pp.title };
+    return {
+      fullname: o.fullname, shortname: o.shortname, des: o.des, spkid: o.spkid, kind: o.kind,
+      neo: !!o.neo, pha: !!o.pha,
+      orbitClass: o.orbit_class ? { code: o.orbit_class.code, name: o.orbit_class.name } : null,
+      orbit: {
+        epoch: Number(orbit.epoch), moid: orbit.moid != null ? Number(orbit.moid) : null,
+        firstObs: orbit.first_obs, lastObs: orbit.last_obs, nObs: orbit.n_obs_used,
+        conditionCode: orbit.condition_code, elements: el,
+        elementList: (orbit.elements || []).map((e) => ({ name: e.name, label: e.label, title: e.title, value: e.value, units: e.units, sigma: e.sigma })),
+      },
+      phys,
+    };
+  });
+}
+
+// ---- Trajectory vectors (Horizons) -----------------------------------------
+// req: { des, kind, startJd, stopJd, step }  (step like '20m')
+function horizonsCommand(des, kind) {
+  const d = String(des).trim();
+  if (/^\d+$/.test(d)) return `'${d};'`;               // numbered asteroid
+  if (kind && kind.startsWith('c')) return `'DES=${d};CAP;'`; // comet: closest apparition
+  return `'DES=${d};'`;
+}
+
+function jdToCal(jd) {
+  const ms = (jd - 2440587.5) * 86400e3;
+  return new Date(ms).toISOString().replace('T', ' ').slice(0, 19);
+}
+
+function parseVectors(text) {
+  const s = text.indexOf('$$SOE');
+  const e = text.indexOf('$$EOE');
+  if (s < 0 || e < 0) {
+    const msg = text.split('\n').map((l) => l.trim()).filter(Boolean).slice(-6).join(' ');
+    throw new Error(`Horizons returned no vectors. ${msg.slice(0, 300)}`);
+  }
+  const out = [];
+  for (const line of text.slice(s + 5, e).split('\n')) {
+    const parts = line.split(',').map((x) => x.trim());
+    if (parts.length < 8) continue;
+    const jd = Number(parts[0]);
+    const nums = parts.slice(2, 8).map(Number);
+    if (!isFinite(jd) || nums.some((v) => !isFinite(v))) continue;
+    out.push({ jd, p: nums.slice(0, 3), v: nums.slice(3, 6) });
+  }
+  if (out.length < 4) throw new Error('Horizons returned too few vectors');
+  return out;
+}
+
+function horizonsVectors(req) {
+  const params = {
+    format: 'json',
+    COMMAND: horizonsCommand(req.des, req.kind),
+    OBJ_DATA: "'NO'",
+    MAKE_EPHEM: "'YES'",
+    EPHEM_TYPE: "'VECTORS'",
+    CENTER: "'500@399'",
+    REF_PLANE: "'ECLIPTIC'",
+    REF_SYSTEM: "'ICRF'",
+    START_TIME: `'${jdToCal(req.startJd)}'`,
+    STOP_TIME: `'${jdToCal(req.stopJd)}'`,
+    STEP_SIZE: `'${req.step || '20m'}'`,
+    VEC_TABLE: "'2'",
+    OUT_UNITS: "'KM-S'",
+    CSV_FORMAT: "'YES'",
+    VEC_LABELS: "'NO'",
+  };
+  const url = `${HORIZONS_URL}?${new URLSearchParams(params).toString().replace(/\+/g, "%20")}`;
+  return cached('horizons', url, async () => {
+    const j = await httpJson(url);
+    if (j.error) throw new Error(j.error);
+    return { samples: parseVectors(j.result || '') };
+  });
+}
+
+module.exports = { init, closeApproaches, sbdbLookup, horizonsVectors, clearCache, _test: { parseVectors, horizonsCommand, jdToCal } };

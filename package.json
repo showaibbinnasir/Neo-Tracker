@@ -1,0 +1,71 @@
+{
+  "name": "neo-tracker",
+  "productName": "NEO Tracker",
+  "version": "1.1.0",
+  "description": "Near-Earth asteroid and comet close-approach tracker with 3D visualisation (NASA/JPL data)",
+  "main": "main.js",
+  "author": "NEO Tracker",
+  "license": "MIT",
+  "scripts": {
+    "postinstall": "node vendor.js",
+    "start": "electron .",
+    "test": "node --test test/astro.test.mjs",
+    "dist": "electron-builder --win nsis zip --x64 --publish never",
+    "release:patch": "npm version patch -m \"Release v%s\" && git push --follow-tags",
+    "release:minor": "npm version minor -m \"Release v%s\" && git push --follow-tags",
+    "release:major": "npm version major -m \"Release v%s\" && git push --follow-tags"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "three": "^0.187.0"
+  },
+  "build": {
+    "appId": "app.neotracker.desktop",
+    "productName": "NEO Tracker",
+    "files": [
+      "main.js",
+      "preload.js",
+      "main/**",
+      "src/**",
+      "assets/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "zip"
+      ],
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "artifactName": "NEO-Tracker-Setup-${version}.${ext}"
+    },
+    "directories": {
+      "output": "dist"
+    },
+    "zip": {
+      "artifactName": "NEO-Tracker-${version}-win-portable.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "showaibbinnasir",
+        "repo": "Neo-Tracker",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/showaibbinnasir/Neo-Tracker.git"
+  },
+  "homepage": "https://github.com/showaibbinnasir/Neo-Tracker"
+}

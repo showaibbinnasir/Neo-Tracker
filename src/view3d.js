@@ -1,0 +1,514 @@
+// Real-scale 3D encounter view (km, geocentric ecliptic J2000, +Z = ecliptic north).
+// Three render passes: background (stars, Sun) -> world (Earth, Moon, paths) -> object (asteroid at origin).
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import {
+  EARTH_R, MOON_R, LD_KM, OBLIQUITY, DAY_S, gmst, moonGeo, sunDirection, sampleAt, vlen, vnorm, rng,
+} from './astro.js';
+import { buildRock, buildCometParts, meshFromObj, parseExtent } from './asteroidModel.js';
+
+const Z_UP = new THREE.Vector3(0, 0, 1);
+const COL_FAR = new THREE.Color(0x39c6ff);
+const COL_NEAR = new THREE.Color(0xff5a36);
+
+export class View3D {
+  constructor(container) {
+    this.container = container;
+    this.active = false;
+    this.enc = null;
+    this.jd = 0;
+    this.playing = false;
+    this.speed = 3600; // simulated seconds per real second
+    this.mode = 'chase';
+    this.showLabels = true;
+    this.trackEarth = true;
+    this.listeners = [];
+
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+    r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.1;
+    r.autoClear = false;
+    container.appendChild(r.domElement);
+
+    this.labelLayer = document.createElement('div');
+    this.labelLayer.className = 'label-layer';
+    container.appendChild(this.labelLayer);
+
+    this.camera = new THREE.PerspectiveCamera(50, 1, 1e-4, 5e9);
+    this.camera.up.copy(Z_UP);
+    this.objCam = this.camera.clone();
+    this.bgCam = new THREE.PerspectiveCamera(50, 1, 0.1, 5000);
+    this.bgCam.up.copy(Z_UP);
+
+    this.controls = new OrbitControls(this.camera, r.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.zoomSpeed = 1.4;
+
+    this._buildBackground();
+    this._buildWorld();
+    this._buildObjectScene();
+    this._setupCockpitControls();
+
+    new ResizeObserver(() => this._resize()).observe(container);
+    this._resize();
+    this._last = performance.now();
+    r.setAnimationLoop(() => this._frame());
+  }
+
+  // ---------------------------------------------------------------- building
+  _buildBackground() {
+    this.bgScene = new THREE.Scene();
+    const rand = rng('stars');
+    const N = 7000; const pos = new Float32Array(N * 3); const col = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      const u = rand() * 2 - 1, th = rand() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+      pos.set([s * Math.cos(th) * 1000, s * Math.sin(th) * 1000, u * 1000], i * 3);
+      const b = 0.35 + Math.pow(rand(), 6) * 1.6; const tint = rand();
+      col.set([b * (tint > 0.8 ? 1 : 0.85), b * 0.9, b * (tint < 0.2 ? 1 : 0.95)], i * 3);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    this.bgScene.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, depthWrite: false })));
+    this.sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex([255, 244, 214]), blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.sunSprite.scale.set(90, 90, 1);
+    this.bgScene.add(this.sunSprite);
+  }
+
+  _buildWorld() {
+    const s = this.world = new THREE.Scene();
+    this.sun = new THREE.DirectionalLight(0xffffff, 2.6);
+    s.add(this.sun, this.sun.target);
+    s.add(new THREE.AmbientLight(0x334466, 0.06));
+
+    const tl = new THREE.TextureLoader();
+    const earthMap = tl.load('../assets/earth_atmos_2048.jpg'); earthMap.colorSpace = THREE.SRGBColorSpace; earthMap.anisotropy = 8;
+    const cloudMap = tl.load('../assets/earth_clouds_1024.png');
+    const moonMap = tl.load('../assets/moon_1024.jpg'); moonMap.colorSpace = THREE.SRGBColorSpace;
+
+    // Earth: tilt group (equatorial frame) -> spin group (rotates by GMST).
+    this.earthTilt = new THREE.Group();
+    this.earthTilt.rotation.x = -OBLIQUITY;
+    this.earthSpin = new THREE.Group();
+    this.earthTilt.add(this.earthSpin);
+    const eg = new THREE.SphereGeometry(EARTH_R, 128, 64); eg.rotateX(Math.PI / 2);
+    this.earthSpin.add(new THREE.Mesh(eg, new THREE.MeshPhongMaterial({ map: earthMap, shininess: 12, specular: 0x222233 })));
+    const cg = new THREE.SphereGeometry(EARTH_R * 1.008, 96, 48); cg.rotateX(Math.PI / 2);
+    this.clouds = new THREE.Mesh(cg, new THREE.MeshLambertMaterial({ map: cloudMap, transparent: true, opacity: 0.55, depthWrite: false }));
+    this.earthSpin.add(this.clouds);
+    this.earthTilt.add(new THREE.Mesh(new THREE.SphereGeometry(EARTH_R * 1.03, 96, 48), atmosphereMaterial()));
+    s.add(this.earthTilt);
+
+    // Geostationary ring (equatorial plane).
+    const geo = ringLine(42164, 256, 0x4a6a8a, 0.35);
+    this.earthTilt.add(geo);
+
+    // Moon
+    const mg = new THREE.SphereGeometry(MOON_R, 64, 32); mg.rotateX(Math.PI / 2);
+    this.moon = new THREE.Mesh(mg, new THREE.MeshPhongMaterial({ map: moonMap, shininess: 2 }));
+    s.add(this.moon);
+    this.moonOrbit = null;
+
+    // Object marker (screen-size glow) + CA marker + path lines are created per encounter.
+    this.objMarker = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex([255, 210, 120]), sizeAttenuation: false, depthTest: false, transparent: true, blending: THREE.AdditiveBlending }));
+    this.objMarker.scale.set(0.035, 0.035, 1);
+    this.objMarker.renderOrder = 10;
+    s.add(this.objMarker);
+    this.caMarker = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTex(), sizeAttenuation: false, depthTest: false, transparent: true }));
+    this.caMarker.scale.set(0.03, 0.03, 1);
+    s.add(this.caMarker);
+  }
+
+  _buildObjectScene() {
+    this.objScene = new THREE.Scene();
+    this.objSun = new THREE.DirectionalLight(0xffffff, 3.0);
+    this.objScene.add(this.objSun, this.objSun.target);
+    this.objScene.add(new THREE.AmbientLight(0x404a60, 0.35));
+    this.earthshine = new THREE.DirectionalLight(0x6688cc, 0.15);
+    this.objScene.add(this.earthshine, this.earthshine.target);
+    this.objRoot = new THREE.Group();      // scaled to radius (km)
+    this.spin = new THREE.Group();          // rotates
+    this.objRoot.add(this.spin);
+    this.objScene.add(this.objRoot);
+  }
+
+  _setupCockpitControls() {
+    this.look = { az: 0, el: 0 };
+    const el = this.renderer.domElement;
+    let drag = null;
+    el.addEventListener('pointerdown', (e) => { if (this.mode === 'cockpit') { drag = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); this.trackEarth = false; this._emit(); } });
+    el.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const k = (this.camera.fov * Math.PI / 180) / el.clientHeight;
+      this.look.az -= (e.clientX - drag.x) * k;
+      this.look.el = THREE.MathUtils.clamp(this.look.el + (e.clientY - drag.y) * k, -1.55, 1.55);
+      drag = { x: e.clientX, y: e.clientY };
+    });
+    el.addEventListener('pointerup', () => { drag = null; });
+    el.addEventListener('wheel', (e) => {
+      if (this.mode !== 'cockpit') return;
+      this.camera.fov = THREE.MathUtils.clamp(this.camera.fov * (e.deltaY > 0 ? 1.1 : 0.9), 0.5, 100);
+      this.camera.updateProjectionMatrix();
+    }, { passive: true });
+  }
+
+  // ---------------------------------------------------------------- public API
+  onChange(fn) { this.listeners.push(fn); }
+  _emit() { for (const f of this.listeners) f(this.state()); }
+
+  setActive(on) { this.active = on; if (on) { this._resize(); this._last = performance.now(); } }
+
+  // enc = { ap, details, traj }
+  setEncounter(enc) {
+    this.enc = enc;
+    const { ap, details, traj } = enc;
+    this.window = [traj.samples[0].jd, traj.samples[traj.samples.length - 1].jd];
+    this.caJd = traj.ca.jd;
+
+    // Size: SBDB diameter > CAD diameter > H estimate.
+    let dKm = ap.diameterKm || 0.05;
+    const phys = (details && details.phys) || {};
+    if (phys.diameter && isFinite(Number(phys.diameter.value))) dKm = Number(phys.diameter.value);
+    this.radiusKm = dKm / 2;
+    this.axes = parseExtent(phys.extent && phys.extent.value);
+    const rp = phys.rot_per && Number(phys.rot_per.value);
+    const r = rng(ap.des + 'spin');
+    this.rotPeriodH = rp && isFinite(rp) ? rp : 3 + r() * 9;
+    this.spinAxis = new THREE.Vector3(r() - 0.5, r() - 0.5, 1.5 + r()).normalize();
+    this.isComet = ap.isComet || (details && details.kind && details.kind.startsWith('c'));
+    this.shapeSource = 'procedural';
+    this._setModel(buildRock(ap.des, { axes: this.axes, comet: this.isComet }));
+    this.setCometEffects(this.isComet);
+
+    this._buildPath(traj);
+    this._buildMoonOrbit(this.caJd);
+    this.jd = this.caJd - 0.5;
+    this.playing = false;
+    this.setCameraMode(this.mode, true);
+    this._updateBodies();
+    this._emit();
+  }
+
+  _setModel(mesh) {
+    while (this.spin.children.length) { const c = this.spin.children.pop(); c.geometry && c.geometry.dispose(); }
+    this.spin.add(mesh);
+    this.objRoot.scale.setScalar(this.radiusKm);
+  }
+
+  loadObj(text, name) {
+    const mesh = meshFromObj(text);
+    this._setModel(mesh);
+    this.shapeSource = `shape model: ${name}`;
+    this._emit();
+  }
+
+  resetShape() {
+    if (!this.enc) return;
+    this._setModel(buildRock(this.enc.ap.des, { axes: this.axes, comet: this.isComet }));
+    this.shapeSource = 'procedural';
+    this._emit();
+  }
+
+  setCometEffects(on) {
+    this.cometOn = on;
+    if (this.comet) { this.objRoot.remove(this.comet); this.comet = null; }
+    if (on && this.enc) { this.comet = buildCometParts(this.enc.ap.des); this.objRoot.add(this.comet); }
+    this._emit();
+  }
+
+  setTime(jd) { if (!this.enc) return; this.jd = THREE.MathUtils.clamp(jd, this.window[0], this.window[1]); this._updateBodies(); this._emit(); }
+  setPlaying(p) { this.playing = p; if (p && this.jd >= this.window[1]) this.jd = this.window[0]; this._emit(); }
+  setSpeed(s) { this.speed = s; this._emit(); }
+  jumpToCA() { this.setTime(this.caJd); }
+
+  setCameraMode(mode, reset = true) {
+    this.mode = mode;
+    const c = this.controls;
+    c.enabled = mode !== 'cockpit';
+    this.camera.fov = 50; this.camera.updateProjectionMatrix();
+    if (!this.enc) return;
+    this._updateBodies();
+    const p = this.objPos;
+    const toEarth = p.clone().negate().normalize();
+    if (mode === 'earth') {
+      c.target.set(0, 0, 0);
+      c.minDistance = EARTH_R * 1.15; c.maxDistance = 4e7;
+      if (reset) {
+        const d = Math.max(this.enc.traj.ca.dist * 2.6, EARTH_R * 6);
+        const caDir = new THREE.Vector3(...this.enc.traj.ca.p).normalize();
+        const side = new THREE.Vector3().crossVectors(caDir, Z_UP).normalize();
+        this.camera.position.copy(caDir.multiplyScalar(d * 0.35).add(side.multiplyScalar(d)).add(new THREE.Vector3(0, 0, d * 0.45)));
+      }
+    } else if (mode === 'chase') {
+      c.target.copy(p);
+      c.minDistance = this.radiusKm * 1.6; c.maxDistance = 5e7;
+      if (reset) {
+        // Behind the object (Earth in the background), shifted toward the Sun so the side we see is lit.
+        const k = this.cometOn ? 30 : 7;
+        const sunPerp = this.sunDir.clone().sub(toEarth.clone().multiplyScalar(this.sunDir.dot(toEarth))).normalize();
+        const dir = toEarth.clone().negate().add(sunPerp.multiplyScalar(0.3)).add(new THREE.Vector3(0, 0, 0.12)).normalize();
+        const off = dir.multiplyScalar(this.radiusKm * k);
+        this.camera.position.copy(p).add(off);
+      }
+      this.lastTarget = p.clone();
+    } else {
+      this.trackEarth = true;
+      this._aimCockpitAt(toEarth);
+    }
+    c.update();
+    this._emit();
+  }
+
+  lookAtEarth() { this.trackEarth = true; if (this.mode === 'cockpit') this._aimCockpitAt(this.objPos.clone().negate().normalize()); else if (this.mode === 'chase') this.setCameraMode('chase', true); else this.setCameraMode('earth', true); }
+
+  _aimCockpitAt(dir) {
+    this.look.az = Math.atan2(dir.y, dir.x);
+    this.look.el = Math.asin(THREE.MathUtils.clamp(dir.z, -1, 1));
+  }
+
+  state() {
+    if (!this.enc) return { ready: false };
+    const s = sampleAt(this.enc.traj.samples, this.jd);
+    const dist = vlen(s.p);
+    return {
+      ready: true, jd: this.jd, window: this.window, caJd: this.caJd, playing: this.playing, speed: this.speed, mode: this.mode,
+      pos: s.p, vel: s.v, dist, alt: dist - EARTH_R, speedKms: vlen(s.v), moonDist: vlen(sub3(s.p, moonGeo(this.jd))),
+      radiusKm: this.radiusKm, shapeSource: this.shapeSource, cometOn: this.cometOn, trackEarth: this.trackEarth,
+      rotPeriodH: this.rotPeriodH, axes: this.axes,
+    };
+  }
+
+  // ---------------------------------------------------------------- per-encounter geometry
+  _buildPath(traj) {
+    for (const o of [this.pathAll, this.pathDone, this.caLine]) if (o) { this.world.remove(o); o.geometry.dispose(); }
+    const samples = traj.samples;
+    const [t0, t1] = [samples[0].jd, samples[samples.length - 1].jd];
+    const pts = []; const cols = []; const jds = [];
+    const caD = traj.ca.dist;
+    let jd = t0;
+    while (jd <= t1) {
+      const s = sampleAt(samples, jd);
+      const d = vlen(s.p), v = vlen(s.v) || 1;
+      pts.push(s.p[0], s.p[1], s.p[2]); jds.push(jd);
+      const t = THREE.MathUtils.clamp(Math.log(d / caD) / Math.log(25), 0, 1);
+      const c = COL_NEAR.clone().lerp(COL_FAR, t); cols.push(c.r, c.g, c.b);
+      const stepS = THREE.MathUtils.clamp((0.01 * d) / v, 20, 1200);
+      jd += stepS / DAY_S;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    this.pathJds = jds;
+    this.pathAll = new THREE.Line(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.45 }));
+    this.pathDone = new THREE.Line(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 1 }));
+    this.world.add(this.pathAll, this.pathDone);
+
+    const ca = traj.ca.p;
+    const lg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(...ca)]);
+    this.caLine = new THREE.Line(lg, new THREE.LineDashedMaterial({ color: 0xff9a6a, dashSize: caD / 40, gapSize: caD / 60, transparent: true, opacity: 0.7 }));
+    this.caLine.computeLineDistances();
+    this.world.add(this.caLine);
+    this.caMarker.position.set(...ca);
+  }
+
+  _buildMoonOrbit(jdC) {
+    if (this.moonOrbit) { this.world.remove(this.moonOrbit); this.moonOrbit.geometry.dispose(); }
+    const pts = [];
+    for (let k = 0; k <= 400; k++) { const p = moonGeo(jdC - 13.7 + (27.4 * k) / 400); pts.push(new THREE.Vector3(...p)); }
+    this.moonOrbit = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x8899aa, transparent: true, opacity: 0.3 }));
+    this.world.add(this.moonOrbit);
+  }
+
+  // ---------------------------------------------------------------- per-frame
+  _updateBodies() {
+    if (!this.enc) return;
+    const jd = this.jd;
+    const s = sampleAt(this.enc.traj.samples, jd);
+    this.objPos = new THREE.Vector3(...s.p);
+    this.objVel = new THREE.Vector3(...s.v);
+
+    this.earthSpin.rotation.z = gmst(jd);
+    this.clouds.rotation.z = (jd * 0.15) % (Math.PI * 2);
+    const mp = moonGeo(jd);
+    this.moon.position.set(...mp);
+    this.moon.lookAt(0, 0, 0); this.moon.rotateY(Math.PI / 2);
+
+    const sd = new THREE.Vector3(...sunDirection(jd));
+    this.sunDir = sd;
+    this.sun.position.copy(sd).multiplyScalar(1e6);
+    this.objSun.position.copy(sd);
+    this.earthshine.position.copy(this.objPos).negate().normalize();
+    this.sunSprite.position.copy(sd).multiplyScalar(900);
+
+    this.objMarker.position.copy(this.objPos);
+
+    // Spin about a fixed axis.
+    const ang = ((jd * 24) / this.rotPeriodH) * Math.PI * 2;
+    this.spin.quaternion.setFromAxisAngle(this.spinAxis, ang % (Math.PI * 2));
+    if (this.comet) {
+      const tail = this.comet.getObjectByName('tail');
+      tail.quaternion.setFromUnitVectors(Z_UP, sd.clone().negate());
+    }
+    // Traveled part of the path.
+    let n = 0; while (n < this.pathJds.length && this.pathJds[n] <= jd) n++;
+    this.pathDone.geometry.setDrawRange(0, Math.max(0, n));
+    this.pathAll.geometry.setDrawRange(0, Infinity);
+  }
+
+  _frame() {
+    if (!this.active) return;
+    const tnow = performance.now(); const dt = Math.min((tnow - this._last) / 1000, 0.1); this._last = tnow;
+    if (this.enc && this.playing) {
+      this.jd += (dt * this.speed) / DAY_S;
+      if (this.jd >= this.window[1]) { this.jd = this.window[1]; this.playing = false; }
+      this._updateBodies();
+      this._emitThrottled();
+    }
+    if (this.enc) this._updateCamera();
+    this._render();
+  }
+
+  _emitThrottled() { const t = performance.now(); if (!this._lastEmit || t - this._lastEmit > 80) { this._lastEmit = t; this._emit(); } }
+
+  _updateCamera() {
+    const c = this.controls;
+    if (this.mode === 'chase') {
+      const delta = this.objPos.clone().sub(this.lastTarget || this.objPos);
+      this.camera.position.add(delta);
+      c.target.copy(this.objPos);
+      this.lastTarget = this.objPos.clone();
+      c.update();
+    } else if (this.mode === 'earth') {
+      c.update();
+    } else {
+      if (this.trackEarth) this._aimCockpitAt(this.objPos.clone().negate().normalize());
+      const dir = new THREE.Vector3(Math.cos(this.look.el) * Math.cos(this.look.az), Math.cos(this.look.el) * Math.sin(this.look.az), Math.sin(this.look.el));
+      // Sit just above the surface on the side facing the view direction.
+      this.camera.position.copy(this.objPos).add(dir.clone().multiplyScalar(this.radiusKm * 1.9)).add(new THREE.Vector3(0, 0, this.radiusKm * 0.25));
+      this.camera.up.copy(Z_UP);
+      this.camera.lookAt(this.camera.position.clone().add(dir));
+    }
+    // Near plane scaled to the closest thing of interest.
+    const dObj = this.camera.position.distanceTo(this.objPos);
+    const dEarth = Math.max(this.camera.position.length() - EARTH_R, 1);
+    this.camera.near = Math.max(1e-5, Math.min(dObj, dEarth) * 0.01);
+    this.camera.updateProjectionMatrix();
+  }
+
+  _render() {
+    const r = this.renderer;
+    this.camera.updateMatrixWorld();
+    r.clear();
+    // background: rotation only
+    this.bgCam.quaternion.copy(this.camera.quaternion); this.bgCam.fov = this.camera.fov; this.bgCam.aspect = this.camera.aspect;
+    this.bgCam.updateProjectionMatrix(); this.bgCam.updateMatrixWorld();
+    r.render(this.bgScene, this.bgCam);
+    r.clearDepth();
+    this.objMarker.visible = !!this.enc && this.camera.position.distanceTo(this.objPos) > this.radiusKm * 400;
+    r.render(this.world, this.camera);
+    if (this.enc) {
+      r.clearDepth();
+      this.objCam.copy(this.camera);
+      this.objCam.position.copy(this.camera.position).sub(this.objPos);
+      this.objCam.updateMatrixWorld();
+      // Hide the object if Earth is between camera and object.
+      this.objRoot.visible = !earthOccludes(this.camera.position, this.objPos);
+      r.render(this.objScene, this.objCam);
+    }
+    this._updateLabels();
+  }
+
+  _updateLabels() {
+    const L = this.labelLayer;
+    if (!this.enc || !this.showLabels) { L.innerHTML = ''; return; }
+    const items = [
+      ['Earth', new THREE.Vector3(0, 0, 0), 'lbl-earth'],
+      ['Moon', this.moon.position, 'lbl-moon'],
+      [this.enc.ap.name, this.objPos, 'lbl-obj'],
+      [`Closest: ${fmtDist(this.enc.traj.ca.dist)}`, this.caMarker.position, 'lbl-ca'],
+    ];
+    if (!this._lbls) { this._lbls = items.map(() => { const d = document.createElement('div'); d.className = 'lbl'; L.appendChild(d); return d; }); }
+    const w = this.container.clientWidth, h = this.container.clientHeight;
+    items.forEach(([text, p, cls], k) => {
+      const d = this._lbls[k];
+      if (!d.isConnected) L.appendChild(d);
+      const v = p.clone().project(this.camera);
+      const behind = v.z > 1 || v.z < -1;
+      const hideObj = cls === 'lbl-obj' && this.mode !== 'earth' && this.camera.position.distanceTo(this.objPos) < this.radiusKm * 400;
+      if (behind || hideObj) { d.style.display = 'none'; return; }
+      d.style.display = 'block'; d.className = 'lbl ' + cls; d.textContent = text;
+      d.style.transform = `translate(${((v.x + 1) / 2) * w + 10}px, ${((1 - v.y) / 2) * h + (cls === 'lbl-ca' ? 10 : -22)}px)`;
+    });
+  }
+
+  _resize() {
+    const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+  }
+}
+
+// ---------------------------------------------------------------- helpers
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+
+export function fmtDist(km) {
+  if (km >= 1e6) return `${(km / 1e6).toFixed(2)} M km (${(km / LD_KM).toFixed(2)} LD)`;
+  return `${Math.round(km).toLocaleString('en-GB')} km (${(km / LD_KM).toFixed(2)} LD)`;
+}
+
+function earthOccludes(cam, obj) {
+  const d = obj.clone().sub(cam); const len = d.length(); d.divideScalar(len);
+  const t = -cam.dot(d);
+  if (t <= 0 || t >= len) return false;
+  const closest = cam.clone().add(d.multiplyScalar(t));
+  return closest.length() < EARTH_R;
+}
+
+function radialTex([r, g, b]) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const x = cv.getContext('2d'); const grd = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grd.addColorStop(0, `rgba(255,255,255,1)`); grd.addColorStop(0.15, `rgba(${r},${g},${b},0.9)`);
+  grd.addColorStop(0.45, `rgba(${r},${g},${b},0.18)`); grd.addColorStop(1, `rgba(${r},${g},${b},0)`);
+  x.fillStyle = grd; x.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function ringTex() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const x = cv.getContext('2d'); x.strokeStyle = '#ff9a6a'; x.lineWidth = 5;
+  x.beginPath(); x.arc(32, 32, 24, 0, Math.PI * 2); x.stroke();
+  return new THREE.CanvasTexture(cv);
+}
+
+function ringLine(radius, n, color, opacity) {
+  const pts = []; for (let k = 0; k <= n; k++) { const a = (k / n) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * radius, Math.sin(a) * radius, 0)); }
+  return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
+}
+
+function atmosphereMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: {},
+    vertexShader: `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      varying vec3 vN; varying vec3 vV;
+      void main(){
+        vec4 mv = modelViewMatrix * vec4(position,1.0);
+        vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: `
+      #include <logdepthbuf_pars_fragment>
+      varying vec3 vN; varying vec3 vV;
+      void main(){
+        #include <logdepthbuf_fragment>
+        float f = pow(1.0 - abs(dot(vN, vV)), 3.0);
+        gl_FragColor = vec4(0.35, 0.6, 1.0, 1.0) * f * 1.2;
+      }`,
+    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.BackSide,
+  });
+}

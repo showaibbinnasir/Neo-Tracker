@@ -1,0 +1,47 @@
+# NEO Tracker
+
+A Windows desktop app that shows asteroids and comets passing close to Earth. It uses NASA/JPL's free public APIs, and you don't need an API key.
+
+- **Data**: lists upcoming close approaches. For the selected object it shows the approach time with uncertainty, distance (km / LD / au) with the 3σ range, and speed. It also shows its position at closest approach (geocentric X/Y/Z, velocity, RA/Dec), orbital elements and physical data.
+- **3D View**: shows the encounter at true scale. Earth rotates and is lit by the Sun, the Moon is in its real position, and the trajectory line is coloured by distance. A timeline lets you move through the pass.
+  - **Earth** camera: orbit around Earth.
+  - **Chase** camera: follows the object. Drag to look around it, scroll to zoom from its surface out to Earth.
+  - **Cockpit** camera: sit on the object. Drag to look around, scroll to zoom the lens. "Look at Earth" locks the view back onto Earth.
+  - Shape: a procedural rock that is unique to each object. It is scaled to the real diameter, uses JPL's axis ratios when they exist, and spins at the listed rotation period. If you have a real shape model (.obj, e.g. from [DAMIT](https://astro.troja.mff.cuni.cz/projects/damit/) or NASA PDS), you can load it instead. The comet coma and tail can be switched on for any object.
+- **Path Map**: shows the paths of all loaded objects around Earth from the top, side or front. It includes distance rings, the Moon's orbit and closest-approach markers.
+
+- **Units**: every abbreviation and unit, the constants used, and every formula the app calculates with. It ends with a worked example that uses the selected object's real numbers.
+- When you switch objects in 3D, a rotating-Moon loader shows each step: fetching the orbit, fetching the trajectory, then building the model.
+
+Keyboard in 3D: `Space` play/pause · `1/2/3` camera mode · `C` jump to closest approach.
+
+## Install
+Download **NEO-Tracker-Setup-x.y.z.exe** from [Releases](https://github.com/showaibbinnasir/Neo-Tracker/releases/latest) and run it. The installer is unsigned, so Windows SmartScreen may ask you to confirm with "More info → Run anyway".
+
+**Updates:** the installed app checks GitHub for a new version a few seconds after it starts. You can also click the version button (top right) or use **Help ▸ Check for updates**. If there is a new version, download it with one click, then choose **Restart & install** (or it installs when you close the app).
+
+A portable zip is in each release too. It cannot update itself: the app tells you about a new version and opens the download page.
+
+## Develop
+```bash
+npm install          # also copies three.js into src/vendor
+npm start            # run the app
+npm test             # orbital-math unit tests
+npm run dist         # local Windows build into dist/ (no publishing)
+npm run release:patch  # bump version, tag, push -> GitHub Actions builds & publishes the release
+```
+
+## Data sources
+| What | API |
+|---|---|
+| Close-approach list | `ssd-api.jpl.nasa.gov/cad.api` |
+| Orbit & physical data | `ssd-api.jpl.nasa.gov/sbdb.api` |
+| Position/velocity vectors (±3 days, 20 min steps) | `ssd.jpl.nasa.gov/api/horizons.api` |
+
+All responses are saved on disk (`%APPDATA%/NEO Tracker/cache`). The list is reused for 3 h; object data and paths are kept for 7 days. If the network fails, the app uses the cache. With no cache and no network, it shows a clearly labelled DEMO dataset.
+
+If Horizons can't return vectors for an object, the app falls back to a two-body orbit built from the SBDB elements. That orbit is anchored to JPL's official approach distance and marked **Approximate** in the UI.
+
+Release process: `docs/RELEASING.md`. Changes: `CHANGELOG.md`.
+
+See `docs/SPEC.md` for requirements, architecture and accuracy notes.
