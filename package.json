@@ -39,7 +39,8 @@
         "nsis",
         "zip"
       ],
-      "icon": "assets/icon.png"
+      "icon": "assets/icon.png",
+      "artifactName": "NEO-Tracker-${version}-win-portable.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -50,9 +51,6 @@
     },
     "directories": {
       "output": "dist"
-    },
-    "zip": {
-      "artifactName": "NEO-Tracker-${version}-win-portable.${ext}"
     },
     "publish": [
       {
