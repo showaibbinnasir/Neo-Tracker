@@ -11,9 +11,9 @@
     "start": "electron .",
     "test": "node --test test/astro.test.mjs",
     "dist": "electron-builder --win nsis zip --x64 --publish never",
-    "release:patch": "npm version patch -m \"Release v%s\" && git push --follow-tags",
-    "release:minor": "npm version minor -m \"Release v%s\" && git push --follow-tags",
-    "release:major": "npm version major -m \"Release v%s\" && git push --follow-tags"
+    "release:patch": "npm version patch --no-git-tag-version && node -e \"process.stdout.write('Bumped to v'+require('./package.json').version+' - add notes to CHANGELOG.md, then commit and push to main\\n')\"",
+    "release:minor": "npm version minor --no-git-tag-version && node -e \"process.stdout.write('Bumped to v'+require('./package.json').version+' - add notes to CHANGELOG.md, then commit and push to main\\n')\"",
+    "release:major": "npm version major --no-git-tag-version && node -e \"process.stdout.write('Bumped to v'+require('./package.json').version+' - add notes to CHANGELOG.md, then commit and push to main\\n')\""
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

@@ -5,7 +5,7 @@
 ```
 code change ──► git push (main) ──► CI: tests
                      │
-version bump + tag ──► git push --follow-tags ──► Release workflow (GitHub Actions)
+push to main with a NEW version ──► Release workflow (GitHub Actions)
                                                    ├─ tests (Ubuntu)
                                                    ├─ build on windows-latest
                                                    │    NEO-Tracker-Setup-x.y.z.exe   (installer, auto-updatable)
@@ -22,20 +22,21 @@ App (portable zip) ─► same check via the GitHub API ─► "Open download pa
 
 ## Cutting a release
 
-1. Add a `## vX.Y.Z` section at the top of `CHANGELOG.md`. It becomes the release notes and is shown in the app's update panel.
-2. Run one of:
+1. Bump the version:
    ```bash
    npm run release:patch   # 1.1.0 -> 1.1.1  bug fixes
    npm run release:minor   # 1.1.0 -> 1.2.0  new features
    npm run release:major   # 1.1.0 -> 2.0.0  big changes
    ```
-   Each one bumps `package.json`, commits, tags `vX.Y.Z` and pushes.
-3. Watch **Actions ▸ Release** on GitHub (about 5–8 min). When it is green, the release is live and installed apps see it on their next check.
+   (or edit `"version"` in `package.json` by hand)
+2. Add a `## vX.Y.Z` section at the top of `CHANGELOG.md`. It becomes the release notes and is shown in the app's update panel.
+3. Commit and push to `main`. The **Release** workflow sees that `vX.Y.Z` has no release yet, then tests, builds on Windows and publishes it. This takes about 5–8 minutes.
+4. A push without a version change runs only the tests. The workflow checks that the release already exists and skips the build.
 
-You can also run the workflow manually from the Actions tab (`workflow_dispatch`). It publishes whatever version `package.json` holds.
+Alternatives: push a tag `vX.Y.Z` that matches `package.json`, or use **Actions ▸ Release ▸ Run workflow**.
 
 ## Rules
-- The tag must equal `v` + the `package.json` version; the workflow fails otherwise.
+- `package.json` is the single source of the version; the release tag `vX.Y.Z` is created from it. A pushed tag must match it.
 - Never reuse a version number. Users compare versions, not dates.
 - Releases are published immediately (`releaseType: release`). To stage one, change it to `draft` in `package.json`; draft releases are not visible to the updater.
 - The builds are unsigned, so Windows SmartScreen shows "More info ▸ Run anyway" for the installer. Code signing would need a certificate (`CSC_LINK` / `CSC_KEY_PASSWORD` secrets).
