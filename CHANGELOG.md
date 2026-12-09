@@ -2,6 +2,11 @@
 
 Each release's notes are taken from its section below, shown on the GitHub Release page and inside the app's update panel.
 
+## v1.2.0
+- **Space-themed title bar**: custom window controls. Minimize sets the Moon below the horizon, Maximize expands the orbits (they pull in again to Restore), and Close sends a star supernova. Twinkling stars, an occasional shooting star, and a glow that follows the cursor.
+- Click the NEO Tracker logo to open the File / View / Help menu.
+- **About**: app info and a short profile of the developer, from the About button or Help ▸ About.
+
 ## v1.1.0
 - **In-app updates**: the version button (top right) checks GitHub Releases. Installed copies download and install updates in one click.
 - **Units tab**: every abbreviation, unit, constant and formula the app uses, plus a worked example for the selected object.

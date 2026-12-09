@@ -192,3 +192,118 @@ table.el th { color: var(--muted); font-weight: 500; font-size: 11px; }
 .up-foot { display: flex; gap: 8px; margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ================= custom title bar ================= */
+.topbar { position: relative; overflow: visible; -webkit-app-region: drag; user-select: none; --mx: -200px; }
+.topbar button, .topbar select, .topbar input, .topbar a, .topbar .pill, .tabs, .update-panel { -webkit-app-region: no-drag; }
+.frameless .topbar { padding-right: 0; }
+.tb-sky { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(260px 60px at var(--mx) 50%, rgba(76,201,240,.10), transparent 70%),
+    radial-gradient(1px 1px at 12% 30%, #fff8 50%, transparent), radial-gradient(1px 1px at 27% 70%, #fff6 50%, transparent),
+    radial-gradient(1px 1px at 41% 22%, #fff7 50%, transparent), radial-gradient(1.5px 1.5px at 56% 64%, #9fd3ff 50%, transparent),
+    radial-gradient(1px 1px at 63% 35%, #fff5 50%, transparent), radial-gradient(1px 1px at 72% 78%, #fff6 50%, transparent),
+    radial-gradient(1.5px 1.5px at 84% 26%, #ffd38a 50%, transparent), radial-gradient(1px 1px at 93% 60%, #fff6 50%, transparent);
+  animation: twinkle 6s ease-in-out infinite alternate; }
+@keyframes twinkle { from { opacity: .75; } to { opacity: 1; } }
+.topbar > *:not(.tb-sky):not(.update-panel) { position: relative; z-index: 1; }
+.shoot { position: absolute; top: 8px; left: -120px; width: 90px; height: 1.5px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.9)); transform: rotate(8deg); opacity: 0; }
+.shoot.s1 { animation: shoot 14s linear infinite 3s; }
+.shoot.s2 { top: 30px; animation: shoot 19s linear infinite 11s; }
+@keyframes shoot { 0% { left: -120px; opacity: 0; } 2% { opacity: 1; } 9% { left: 110%; opacity: 0; } 100% { left: 110%; opacity: 0; } }
+.blurred .topbar { filter: saturate(.6); } .blurred .tb-sky { opacity: .5; animation: none; }
+
+button.brand { background: none; border: 0; cursor: pointer; padding: 4px 8px 4px 4px; border-radius: 10px; }
+button.brand:hover { background: rgba(76,201,240,.08); }
+button.brand:hover .logo { animation: logo-spin 3s linear infinite; }
+@keyframes logo-spin { to { transform: rotate(360deg); } }
+
+/* window controls */
+.win-ctrls { display: flex; align-self: stretch; align-items: center; gap: 2px; margin-left: 12px; padding: 0 8px; border-left: 1px solid var(--line); -webkit-app-region: no-drag; }
+.win-ctrls[hidden] { display: none; }
+.wc { position: relative; width: 48px; height: 42px; border: 0; border-radius: 10px; background: transparent; cursor: pointer; display: grid; place-items: center; transition: background .2s; }
+.wc svg { width: 36px; height: 36px; overflow: visible; transition: transform .25s; }
+.wc:hover { background: rgba(255,255,255,.06); }
+.wc:active svg { transform: scale(.88); }
+.wc::after { content: attr(data-tip); position: absolute; top: 44px; left: 50%; transform: translateX(-50%) translateY(-4px); white-space: nowrap; font-size: 11px;
+  background: #0d1424; border: 1px solid #243352; color: var(--text); padding: 3px 8px; border-radius: 6px; opacity: 0; pointer-events: none; transition: .18s; z-index: 30; }
+.wc:hover::after { opacity: 1; transform: translateX(-50%) translateY(0); }
+.wc.pulse::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; border: 2px solid #4cc9f0; animation: ripple .5s ease-out; }
+@keyframes ripple { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+
+/* minimize: the moon sets below the horizon */
+.wc-min .moon { transition: transform .35s cubic-bezier(.5,0,.3,1.4); }
+.wc-min:hover .moon { transform: translateY(9px); }
+.wc-min:hover .horizon { stroke: #9fe6ff; filter: drop-shadow(0 0 3px #4cc9f0); }
+.wc-min:hover { background: rgba(76,201,240,.10); }
+
+/* maximize: orbits expand, satellite circles */
+.wc-max .orbit-a, .wc-max .orbit-b { transform-origin: 20px 20px; transition: transform .35s ease; }
+.wc-max .sat { transform-origin: 20px 20px; }
+.wc-max:hover .orbit-a { transform: scale(1.18); }
+.wc-max:hover .orbit-b { transform: scale(1.5); }
+.wc-max:hover .sat { animation: sat 1.6s linear infinite; }
+@keyframes sat { to { transform: rotate(360deg); } }
+.wc-max:hover { background: rgba(159,211,255,.10); }
+.maximized .wc-max .orbit-a { transform: scale(.78); }       /* restore icon: orbits pulled in */
+.maximized .wc-max:hover .orbit-a { transform: scale(.62); }
+.maximized .wc-max .orbit-b { transform: scale(.7); }
+
+/* close: a star goes supernova */
+.wc-close .rays { transform-origin: 20px 20px; transition: transform .4s, opacity .3s; opacity: .55; }
+.wc-close .core { transform-origin: 20px 20px; transition: transform .3s; }
+.wc-close .x { opacity: 0; transition: opacity .2s; }
+.wc-close:hover { background: rgba(255,90,54,.16); }
+.wc-close:hover .rays { opacity: 1; animation: rays 2.4s linear infinite; }
+.wc-close:hover .core { transform: scale(1.18); filter: drop-shadow(0 0 6px #ff5a36); }
+.wc-close:hover .x { opacity: 1; }
+@keyframes rays { from { transform: rotate(0) scale(1.05); } 50% { transform: rotate(45deg) scale(1.2); } to { transform: rotate(90deg) scale(1.05); } }
+.wc-close .shock { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; pointer-events: none; opacity: 0; }
+.wc-close.nova .shock { animation: nova .38s ease-out forwards; }
+.wc-close.nova .core { transform: scale(1.8); }
+@keyframes nova { 0% { opacity: 1; box-shadow: 0 0 0 0 rgba(255,200,150,.9), 0 0 20px 6px #ff5a36; } 100% { opacity: 0; transform: scale(9); box-shadow: 0 0 0 2px rgba(255,120,70,.0), 0 0 30px 10px rgba(255,90,54,0); } }
+
+/* About button */
+.btn.about { display: inline-flex; align-items: center; gap: 6px; }
+.astro { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 40% 40%, #fff 0 22%, #9fd3ff 24% 45%, transparent 47%), conic-gradient(#4cc9f0, #ffd38a, #4cc9f0); }
+.btn.about:hover .astro { animation: logo-spin 1.5s linear infinite; }
+
+/* ================= About dialog ================= */
+.about-modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(2,4,9,.6); backdrop-filter: blur(4px); opacity: 0; transition: opacity .2s; }
+.about-modal.show { opacity: 1; }
+.about-modal[hidden] { display: none; }
+.about-card { position: relative; width: min(760px, 92vw); max-height: 88vh; overflow-y: auto; border-radius: 18px; padding: 24px 26px;
+  background: radial-gradient(600px 240px at 85% -10%, rgba(76,201,240,.18), transparent 70%), radial-gradient(400px 200px at -10% 110%, rgba(255,179,71,.10), transparent 70%), #0b111e;
+  border: 1px solid #243352; box-shadow: 0 30px 80px rgba(0,0,0,.6); transform: translateY(10px) scale(.98); transition: transform .25s; }
+.about-modal.show .about-card { transform: none; }
+.about-x { position: absolute; top: 10px; right: 12px; background: none; border: 0; color: var(--muted); font-size: 24px; cursor: pointer; }
+.about-x:hover { color: var(--text); }
+.about-app { display: flex; gap: 16px; align-items: flex-start; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.about-app h2 { margin: 0 0 4px; font-size: 20px; }
+.about-app p { margin: 4px 0; line-height: 1.5; color: #c7d3e4; }
+.about-app a, .dev a { color: var(--accent); text-decoration: none; }
+.small { font-size: 12px; }
+.logo.big { width: 46px; height: 46px; flex: none; box-shadow: 28px -12px 0 -18px #ffb347; }
+.dev { padding-top: 16px; }
+.dev-head { display: flex; gap: 16px; align-items: center; }
+.dev-avatar { position: relative; width: 64px; height: 64px; flex: none; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%, #6fdcff, #1d4e89 70%, #0b2546); box-shadow: 0 0 24px rgba(76,201,240,.35); }
+.dev-avatar span { font-weight: 800; font-size: 22px; letter-spacing: .02em; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.4); }
+.dev-avatar .orbit { position: absolute; inset: -9px; border: 1px dashed rgba(159,211,255,.45); border-radius: 50%; animation: logo-spin 9s linear infinite; }
+.dev-avatar .orbit b { position: absolute; top: -4px; left: 50%; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #ffb347; box-shadow: 0 0 8px #ffb347; }
+.dev-kicker { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.dev h3 { margin: 2px 0; font-size: 19px; }
+.dev-role { color: #9fd3ff; font-size: 13px; }
+.dev blockquote { margin: 14px 0; padding: 10px 14px; border-left: 3px solid var(--accent); background: rgba(76,201,240,.06); border-radius: 0 8px 8px 0; color: #dfe8f5; font-style: italic; line-height: 1.5; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.chips span { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: #111a2b; border: 1px solid #22314f; color: #c7d3e4; transition: .2s; }
+.chips span:hover { border-color: var(--accent); color: #fff; transform: translateY(-1px); }
+.dev-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.dev-cols h4 { margin: 0 0 6px; font-size: 12px; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+.li { display: flex; flex-direction: column; padding: 6px 0; border-bottom: 1px solid #141e30; }
+.li b { font-weight: 600; font-size: 13px; } .li span { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.dev-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.dl { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 10px; background: #111a2b; border: 1px solid #22314f; color: var(--text) !important; transition: .2s; }
+.dl svg { width: 16px; height: 16px; }
+.dl:hover { border-color: var(--accent); background: #13233d; transform: translateY(-2px); box-shadow: 0 6px 18px rgba(76,201,240,.2); }

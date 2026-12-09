@@ -6,6 +6,15 @@ contextBridge.exposeInMainWorld('neoApi', {
   sbdbLookup: (des) => ipcRenderer.invoke('sbdb:lookup', des),
   horizonsVectors: (req) => ipcRenderer.invoke('horizons:vectors', req),
   clearCache: () => ipcRenderer.invoke('cache:clear'),
+  win: {
+    minimize: () => ipcRenderer.invoke('win:minimize'),
+    toggleMax: () => ipcRenderer.invoke('win:toggle-max'),
+    close: () => ipcRenderer.invoke('win:close'),
+    state: () => ipcRenderer.invoke('win:state'),
+    onState: (fn) => ipcRenderer.on('win:state', (_e, s) => fn(s)),
+    menu: (x, y) => ipcRenderer.invoke('app:menu', x, y),
+  },
+  onAboutOpen: (fn) => ipcRenderer.on('about:open', () => fn()),
   update: {
     info: () => ipcRenderer.invoke('update:info'),
     check: () => ipcRenderer.invoke('update:check'),

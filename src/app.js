@@ -7,6 +7,8 @@ import { View3D, fmtDist } from './view3d.js';
 import { PathView } from './pathview.js';
 import { renderUnits } from './units.js';
 import { initUpdates } from './updates.js';
+import { initTitlebar } from './titlebar.js';
+import { initAbout } from './about.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -47,6 +49,8 @@ async function init() {
   wirePathControls();
   setInterval(tickCountdown, 1000);
   initUpdates({ toast });
+  initTitlebar();
+  initAbout();
   await refresh(false);
 }
 

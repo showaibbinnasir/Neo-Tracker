@@ -15,8 +15,9 @@
   </script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand"><span class="logo"></span>NEO Tracker <small>close approaches to Earth</small></div>
+  <header class="topbar" id="topbar">
+    <div class="tb-sky" aria-hidden="true"><i class="shoot s1"></i><i class="shoot s2"></i></div>
+    <button class="brand" id="btn-appmenu" title="Menu"><span class="logo"></span>NEO Tracker <small>close approaches to Earth</small></button>
     <nav class="tabs" id="tabs">
       <button data-tab="data" class="active">Data</button>
       <button data-tab="3d">3D View</button>
@@ -27,6 +28,28 @@
       <span id="status-pill" class="pill">—</span>
       <button id="btn-refresh" class="btn" title="Fetch fresh data from NASA/JPL">⟳ Refresh</button>
       <button id="btn-version" class="btn ver" title="Check for updates">v…</button>
+      <button id="btn-about" class="btn about" title="About NEO Tracker &amp; the developer"><span class="astro"></span>About</button>
+    </div>
+    <div class="win-ctrls" id="win-ctrls" hidden>
+      <button class="wc wc-min" id="wc-min" aria-label="Minimize" data-tip="Minimize">
+        <svg viewBox="0 0 40 40"><defs><radialGradient id="g-moon" cx="35%" cy="35%"><stop offset="0" stop-color="#fff6d8"/><stop offset=".6" stop-color="#d9cfa8"/><stop offset="1" stop-color="#8d8461"/></radialGradient></defs>
+          <clipPath id="c-sky"><path d="M0 0H40V27Q20 23 0 27Z"/></clipPath>
+          <g clip-path="url(#c-sky)"><g class="moon"><circle cx="20" cy="17" r="6.5" fill="url(#g-moon)"/><circle cx="18" cy="15.5" r="1.2" fill="#a89f7c"/><circle cx="22.5" cy="19" r="0.9" fill="#a89f7c"/></g></g>
+          <path class="horizon" d="M7 27 Q20 23 33 27" fill="none" stroke="#4cc9f0" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      <button class="wc wc-max" id="wc-max" aria-label="Maximize" data-tip="Maximize">
+        <svg viewBox="0 0 40 40"><defs><radialGradient id="g-planet" cx="35%" cy="35%"><stop offset="0" stop-color="#b9ecff"/><stop offset=".55" stop-color="#4cc9f0"/><stop offset="1" stop-color="#1d4e89"/></radialGradient></defs>
+          <g class="orbit-a"><ellipse cx="20" cy="20" rx="13" ry="5" fill="none" stroke="#9fd3ff" stroke-width="1.2" opacity=".75"/><circle class="sat" cx="33" cy="20" r="1.6" fill="#ffd38a"/></g>
+          <g class="orbit-b"><ellipse cx="20" cy="20" rx="8" ry="3" fill="none" stroke="#9fd3ff" stroke-width="1.1" opacity=".7"/></g>
+          <circle cx="20" cy="20" r="5" fill="url(#g-planet)"/></svg>
+      </button>
+      <button class="wc wc-close" id="wc-close" aria-label="Close" data-tip="Close">
+        <svg viewBox="0 0 40 40"><defs><radialGradient id="g-star" cx="50%" cy="50%"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#ffd0a0"/><stop offset=".7" stop-color="#ff5a36"/><stop offset="1" stop-color="#a1121a"/></radialGradient></defs>
+          <g class="rays" stroke="#ff7a4a" stroke-width="1.6" stroke-linecap="round"><path d="M20 5v5M20 30v5M5 20h5M30 20h5M9.4 9.4l3.5 3.5M27.1 27.1l3.5 3.5M9.4 30.6l3.5-3.5M27.1 12.9l3.5-3.5"/></g>
+          <circle class="core" cx="20" cy="20" r="6" fill="url(#g-star)"/>
+          <path class="x" d="M17.2 17.2l5.6 5.6M22.8 17.2l-5.6 5.6" stroke="#3a0508" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span class="shock"></span>
+      </button>
     </div>
     <div id="update-panel" class="update-panel" hidden></div>
   </header>
@@ -145,6 +168,7 @@
     </main>
   </div>
 
+  <div id="about" class="about-modal" hidden></div>
   <div id="toast" class="toast" hidden></div>
   <script type="module" src="app.js"></script>
 </body>
