@@ -8,7 +8,9 @@ import { PathView } from './pathview.js';
 import { renderUnits } from './units.js';
 import { initUpdates } from './updates.js';
 import { initTitlebar } from './titlebar.js';
-import { initAbout } from './about.js';
+import { renderAbout } from './about.js';
+import { initTooltips, watch } from './glossary.js';
+import { initLauncher } from './launcher.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -26,9 +28,11 @@ const state = {
 };
 
 // ------------------------------------------------------------------ boot
+let launcher = null;
 init();
 
 async function init() {
+  launcher = initLauncher({ onEnter: () => { if (state.tab === '3d') state.view.setActive(true); } });
   try {
     state.view = new View3D($('#view3d'));
   } catch (err) {
@@ -50,8 +54,45 @@ async function init() {
   setInterval(tickCountdown, 1000);
   initUpdates({ toast });
   initTitlebar();
-  initAbout();
+  initTooltips();
+  watch(['#list', '#details', '#hud', '#units', '#about-tab', '.list-legend', '#help', '.cam-panel', '#status-pill', '.list-foot']);
+  wireHelpAndKeys();
+  if (window.neoApi && window.neoApi.onAboutOpen) window.neoApi.onAboutOpen(() => setTab('about'));
   await refresh(false);
+  const up = state.rows.filter((r) => r.jd >= nowJd()).length;
+  launcher.setStatus(state.origin === 'demo'
+    ? 'Offline: demo data ready'
+    : `✓ ${state.rows.length} close approaches loaded · ${up} upcoming`, true);
+}
+
+// ------------------------------------------------------------------ help & keyboard
+function wireHelpAndKeys() {
+  const help = $('#help');
+  const openHelp = () => { help.hidden = false; requestAnimationFrame(() => help.classList.add('show')); };
+  const closeHelp = () => { help.classList.remove('show'); setTimeout(() => { help.hidden = true; }, 200); };
+  $('#btn-help').addEventListener('click', openHelp);
+  help.addEventListener('pointerdown', (e) => { if (e.target === help) closeHelp(); });
+  help.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeHelp(); });
+  const TABS = ['data', '3d', 'paths', 'units', 'about'];
+  window.addEventListener('keydown', (e) => {
+    if (document.body.classList.contains('launching')) return;
+    const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
+    if (e.key === 'Escape' && !help.hidden) { closeHelp(); return; }
+    if (e.ctrlKey && /^[1-5]$/.test(e.key)) { e.preventDefault(); setTab(TABS[Number(e.key) - 1]); return; }
+    if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#f-search').focus(); $('#f-search').select(); return; }
+    if (e.key === 'F5') { e.preventDefault(); refresh(true); return; }
+    if (typing) return;
+    if (e.key === '?') { help.hidden ? openHelp() : closeHelp(); return; }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && state.tab !== '3d') {
+      e.preventDefault();
+      const order = listOrder(); if (!order.length) return;
+      let k = state.selected ? order.findIndex((r) => r.des === state.selected.des) : -1;
+      k = Math.max(0, Math.min(order.length - 1, k + (e.key === 'ArrowDown' ? 1 : -1)));
+      select(order[k]);
+      const el = document.querySelector(`#list .item[data-des="${CSS.escape(order[k].des)}"]`);
+      if (el) el.scrollIntoView({ block: 'nearest' });
+    }
+  });
 }
 
 function null3d() {
@@ -73,6 +114,7 @@ function setTab(tab) {
   if (tab === '3d' && state.selected) ensure3d(state.selected);
   if (tab === 'paths') syncPaths();
   if (tab === 'units') renderUnitsTab();
+  if (tab === 'about' && !$('#about-tab').childElementCount) renderAbout($('#about-tab'));
 }
 
 // ------------------------------------------------------------------ list
@@ -110,27 +152,48 @@ function sortedRows() {
   return rows.sort((a, b) => f(a) - f(b));
 }
 
+// Upcoming first (soonest on top when sorted by date), then passed (most recent first).
+function listOrder() {
+  const rows = sortedRows(); const now = nowJd();
+  const byDate = $('#f-sort').value === 'date';
+  const up = rows.filter((r) => r.jd >= now);
+  const past = rows.filter((r) => r.jd < now);
+  if (byDate) past.reverse();
+  return [...up, ...past];
+}
+
+function relTime(days) {
+  const a = Math.abs(days);
+  const s = a < 1 / 24 ? `${Math.max(1, Math.round(a * 1440))} min` : a < 1 ? `${Math.round(a * 24)} h` : a < 2 ? `1 d ${Math.round((a - 1) * 24)} h` : `${Math.round(a)} days`;
+  return days >= 0 ? `in ${s}` : `${s} ago`;
+}
+
 function renderList() {
-  const rows = sortedRows();
+  const order = listOrder();
   const L = $('#list');
-  $('#list-count').textContent = `${rows.length} object${rows.length === 1 ? '' : 's'}`;
-  if (!rows.length) { L.innerHTML = '<div class="msg">No close approaches match these filters. Try a longer window or a larger distance.</div>'; return; }
+  $('#list-count').textContent = `${order.length} object${order.length === 1 ? '' : 's'}`;
+  if (!order.length) { L.innerHTML = '<div class="msg">No close approaches match these filters.<br>Try a longer window or a larger distance.</div>'; return; }
   const maxLD = Number($('#f-ld').value);
   const now = nowJd();
-  L.innerHTML = rows.map((r) => {
+  const up = order.filter((r) => r.jd >= now), past = order.filter((r) => r.jd < now);
+  const nextDes = up.length ? up.reduce((a, b) => (b.jd < a.jd ? b : a)).des : null;
+  const item = (r) => {
     const sel = state.selected && state.selected.des === r.des;
-    const past = r.jd < now;
+    const isPast = r.jd < now;
     const det = state.details.get(r.des);
     const pha = det && det.pha;
     const closeness = Math.max(0.04, 1 - Math.log10(1 + r.distLD * 9 / maxLD) / Math.log10(10));
-    return `<div class="item${sel ? ' sel' : ''}" data-des="${esc(r.des)}" style="${past ? 'opacity:.6' : ''}">
-      <div class="nm">${esc(r.name)} ${r.demo ? '<span class="badge demo">DEMO</span>' : ''}${pha ? '<span class="badge pha">PHA</span>' : ''}${r.isComet ? '<span class="badge comet">comet</span>' : ''}</div>
+    return `<div class="item${sel ? ' sel' : ''}${isPast ? ' past' : ''}" data-des="${esc(r.des)}" tabindex="-1">
+      <div class="nm">${esc(r.name)} ${r.des === nextDes ? '<span class="badge next">NEXT</span>' : ''}${r.demo ? '<span class="badge demo">DEMO</span>' : ''}${pha ? '<span class="badge pha">PHA</span>' : ''}${r.isComet ? '<span class="badge comet">comet</span>' : ''}</div>
       <div class="dist">${r.distLD.toFixed(2)} LD</div>
-      <div class="dt">${esc(fmtUtc(r.jd))}${past ? ' · passed' : ''}</div>
+      <div class="dt"><span class="rel ${isPast ? '' : 'soon'}">${relTime(r.jd - now)}</span> · ${esc(fmtUtc(r.jd))}</div>
       <div class="sub">${fmtKm(r.distKm)} · ${r.vRel.toFixed(1)} km/s · ${fmtSize(r)}</div>
       <div class="bar"><i style="width:${(closeness * 100).toFixed(0)}%"></i></div>
     </div>`;
-  }).join('');
+  };
+  L.innerHTML =
+    (up.length ? `<div class="grp">Upcoming <span>${up.length}</span></div>${up.map(item).join('')}` : '<div class="grp">Upcoming <span>0</span></div><div class="msg small">No upcoming passes in this window.</div>') +
+    (past.length ? `<div class="grp">Passed <span>${past.length}</span></div>${past.map(item).join('')}` : '');
   $$('#list .item').forEach((el) => el.addEventListener('click', () => select(state.rows.find((r) => r.des === el.dataset.des))));
 }
 
@@ -255,7 +318,7 @@ function renderDetails() {
       <div>Orbit quality (U)</div><div>${esc(o.conditionCode ?? '—')} <span class="muted">(0 = best, 9 = worst)</span></div>
     </div>
     <table class="el" style="margin-top:10px"><tr><th>Element</th><th>Value</th><th>Units</th><th>Description</th></tr>
-      ${o.elementList.map((e) => `<tr><td>${esc(e.label)}</td><td>${esc(e.value)}</td><td>${esc(e.units || '')}</td><td class="muted">${esc(e.title)}</td></tr>`).join('')}
+      ${o.elementList.map((e) => `<tr><td data-term="el:${esc(e.name)}" class="term">${esc(e.label)}</td><td>${esc(e.value)}</td><td>${esc(e.units || '')}</td><td class="muted">${esc(e.title)}</td></tr>`).join('')}
     </table>`;
   }
 
@@ -302,7 +365,9 @@ function renderDetails() {
 
 function fmtRange(r) { if (!r) return ''; const f = (km) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`); return `${f(r[0])}–${f(r[1])}`; }
 
+let lastListTick = 0;
 function tickCountdown() {
+  if (Date.now() - lastListTick > 60000) { lastListTick = Date.now(); if (state.rows.length) renderList(); }
   const el = $('#countdown');
   if (el && state.selected) el.textContent = fmtDuration(state.selected.jd - nowJd());
 }
@@ -331,7 +396,7 @@ function wire3dControls() {
   });
   $('#btn-reset-shape').addEventListener('click', () => v.resetShape());
   window.addEventListener('keydown', (e) => {
-    if (state.tab !== '3d' || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (state.tab !== '3d' || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || document.body.classList.contains('launching')) return;
     if (e.code === 'Space') { e.preventDefault(); v.setPlaying(!v.playing); }
     if (e.key === '1') $('#cam-mode [data-mode=earth]').click();
     if (e.key === '2') $('#cam-mode [data-mode=chase]').click();

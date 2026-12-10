@@ -2,6 +2,13 @@
 
 Each release's notes are taken from its section below, shown on the GitHub Release page and inside the app's update panel.
 
+## v1.3.0
+- **Launch screen**: a starry night with a drifting Milky Way and shooting stars. Press the arrow (or Enter / →) to warp into the app. Data loads in the background, and the screen shows when it's ready.
+- **Hover to learn**: every unit and short form (LD, au, km/s, PHA, MOID, RA/Dec, v∞, 3σ, H, orbit classes, orbital elements…) shows its full form and meaning when you point at it.
+- **Friendlier list**: Upcoming and Passed groups, relative times ("in 4 days", "2 days ago"), a NEXT badge on the soonest pass, and a legend for the closeness bar.
+- **About is now a tab**: an app overview, then credits for every data source, algorithm, library and image, then the developer profile.
+- **Help & shortcuts** (? button or ? key): Ctrl+1…5 tabs, ↑/↓ objects, Ctrl+F search, F5 refresh.
+
 ## v1.2.0
 - **Space-themed title bar**: custom window controls. Minimize sets the Moon below the horizon, Maximize expands the orbits (they pull in again to Restore), and Close sends a star supernova. Twinkling stars, an occasional shooting star, and a glow that follows the cursor.
 - Click the NEO Tracker logo to open the File / View / Help menu.

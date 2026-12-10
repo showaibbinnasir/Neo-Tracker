@@ -13,7 +13,10 @@ A Windows desktop app that shows asteroids and comets passing close to Earth. It
 - **Units**: every abbreviation and unit, the constants used, and every formula the app calculates with. It ends with a worked example that uses the selected object's real numbers.
 - When you switch objects in 3D, a rotating-Moon loader shows each step: fetching the orbit, fetching the trajectory, then building the model.
 
-- **Title bar & About**: custom space-themed window controls. Click the logo for the menu. **About** shows app credits and the developer profile.
+- **Launch screen**: a starry sky with shooting stars. The arrow (or Enter) opens the app.
+- **Hover to learn**: point at any dotted unit or short form to see its full form and meaning.
+- **About tab**: app overview, credits for all data, algorithms and libraries, and the developer profile. Press **?** for keyboard shortcuts.
+- **Title bar**: custom space-themed window controls. Click the logo for the menu. **About** shows app credits and the developer profile.
 
 Keyboard in 3D: `Space` play/pause · `1/2/3` camera mode · `C` jump to closest approach.
 

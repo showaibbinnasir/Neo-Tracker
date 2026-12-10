@@ -1,4 +1,4 @@
-// "About" dialog: the app, and a short profile of the developer.
+// About tab: 1) what the app is, 2) credits for every data source, algorithm and library, 3) the developer.
 const DEV = {
   name: 'Mohammad Showaib Bin Nasir',
   initials: 'SN',
@@ -23,6 +23,40 @@ const DEV = {
   ],
 };
 
+const FEATURES = [
+  ['📋', 'Data', 'Every asteroid and comet passing near Earth, with time, distance, speed, size, orbit and sky position.'],
+  ['🪐', '3D View', 'The pass at true scale: Earth, Moon and Sun lighting, with Earth, Chase and Cockpit cameras and a timeline.'],
+  ['🗺️', 'Path Map', 'The paths of all loaded objects around Earth from the top, side or front.'],
+  ['📐', 'Units', 'Every unit, short form, constant and formula the app uses, worked through for the selected object.'],
+  ['🔄', 'Always current', 'Live NASA/JPL data, cached for offline use, with in-app updates from GitHub Releases.'],
+  ['💡', 'Hover to learn', 'Point at any dotted term (LD, au, PHA…) to see what it means.'],
+];
+
+const CREDITS = [
+  ['Data & APIs', [
+    ['NASA / JPL Center for Near-Earth Object Studies (CNEOS)', 'Close-approach list, distances, speeds and uncertainties.', 'https://cneos.jpl.nasa.gov/'],
+    ['JPL SBDB Close-Approach Data API (CAD)', 'The list in the sidebar.', 'https://ssd-api.jpl.nasa.gov/doc/cad.html'],
+    ['JPL Small-Body Database API (SBDB)', 'Orbits and physical data for each object.', 'https://ssd-api.jpl.nasa.gov/doc/sbdb.html'],
+    ['JPL Horizons API', 'Position and velocity vectors for each pass (3D view and path map).', 'https://ssd-api.jpl.nasa.gov/doc/horizons.html'],
+    ['GitHub Releases API', 'Checks for app updates.', 'https://docs.github.com/en/rest/releases'],
+  ]],
+  ['Science & algorithms', [
+    ['E. M. Standish (JPL): Keplerian elements for approximate planet positions', 'Earth\'s orbit and the Sun\'s direction.', 'https://ssd.jpl.nasa.gov/planets/approx_pos.html'],
+    ['Paul Schlyter: "How to compute planetary positions"', 'The Moon\'s position, with its main perturbations.', 'https://stjarnhimlen.se/comp/ppcomp.html'],
+    ['Asteroid size–brightness relation, D = 1329/√p × 10^(−H/5)', 'Size estimates when no diameter is measured (Fowler & Chillemi 1992; Pravec & Harris 2007).', ''],
+    ['IAU sidereal-time and obliquity conventions (J2000)', 'Earth\'s rotation and axial tilt in the 3D view.', ''],
+  ]],
+  ['Software', [
+    ['Electron', 'Desktop app framework (MIT licence).', 'https://www.electronjs.org/'],
+    ['three.js', '3D rendering, OrbitControls, OBJ loader (MIT licence).', 'https://threejs.org/'],
+    ['electron-builder & electron-updater', 'Windows installer, packaging and in-app updates (MIT licence).', 'https://www.electron.build/'],
+    ['GitHub Actions', 'Automated tests, builds and releases.', 'https://github.com/features/actions'],
+  ]],
+  ['Imagery', [
+    ['Earth, cloud and Moon textures', 'From the three.js example assets (MIT-licensed repository).', 'https://github.com/mrdoob/three.js/tree/dev/examples/textures/planets'],
+  ]],
+];
+
 const ICONS = {
   globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
   gh: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 2.9.8.1-.7.4-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>',
@@ -32,39 +66,35 @@ const ICONS = {
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export function initAbout() {
-  const modal = document.getElementById('about');
-  const open = async () => {
-    let version = '';
-    try { version = (await window.neoApi.update.info()).version; } catch (_) { /* browser preview */ }
-    render(modal, version);
-    modal.hidden = false;
-    requestAnimationFrame(() => modal.classList.add('show'));
-  };
-  const close = () => { modal.classList.remove('show'); setTimeout(() => { modal.hidden = true; }, 220); };
-  document.getElementById('btn-about').addEventListener('click', open);
-  if (window.neoApi && window.neoApi.onAboutOpen) window.neoApi.onAboutOpen(open);
-  modal.addEventListener('pointerdown', (e) => { if (e.target === modal) close(); });
-  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) close(); });
-  modal.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) close(); });
-}
-
-function render(el, version) {
+export async function renderAbout(el) {
+  let version = '';
+  try { version = (await window.neoApi.update.info()).version; } catch (_) { /* browser preview */ }
   const d = DEV;
   el.innerHTML = `
-    <div class="about-card" role="dialog" aria-label="About">
-      <button class="about-x" data-close title="Close (Esc)">×</button>
-      <div class="about-app">
+    <div class="ab-wrap">
+      <nav class="u-nav"><a href="#ab-overview">Overview</a><a href="#ab-credits">Credits</a><a href="#ab-dev">Developer</a></nav>
+
+      <section id="ab-overview" class="ab-hero">
         <span class="logo big"></span>
         <div>
-          <h2>NEO Tracker ${version ? `<span class="muted">v${esc(version)}</span>` : ''}</h2>
-          <p>Tracks asteroids and comets passing close to Earth and shows each pass at true scale, in 3D and on a path map.</p>
-          <p class="muted small">Data: NASA/JPL Close-Approach Data, Small-Body Database and Horizons. Earth &amp; Moon textures: three.js examples. MIT licence ·
-            <a href="https://github.com/showaibbinnasir/Neo-Tracker" target="_blank">Source on GitHub ↗</a></p>
+          <h1>NEO Tracker ${version ? `<span class="muted ver-tag">v${esc(version)}</span>` : ''}</h1>
+          <p class="lead">A desktop companion for the asteroids and comets that pass close to Earth. It pulls the latest data from NASA/JPL and shows every pass at true scale: as numbers, as a 3D fly-by and on a map.</p>
+          <div class="quick"><b>Quick start:</b> <span>1</span> pick an object in the list <span>2</span> open <b>3D View</b> and press ▶ <span>3</span> try the <b>Cockpit</b> camera</div>
         </div>
-      </div>
+      </section>
+      <div class="feat">${FEATURES.map(([i, t, s]) => `<div class="feat-card"><div class="fi">${i}</div><b>${esc(t)}</b><p>${esc(s)}</p></div>`).join('')}</div>
 
-      <div class="dev">
+      <section id="ab-credits">
+        <h2>Credits</h2>
+        ${CREDITS.map(([group, items]) => `
+          <div class="cr-group"><h3>${esc(group)}</h3>
+            ${items.map(([n, s, u]) => `<div class="cr"><div><b>${esc(n)}</b><span>${esc(s)}</span></div>${u ? `<a href="${esc(u)}" target="_blank" title="${esc(u)}">↗</a>` : ''}</div>`).join('')}
+          </div>`).join('')}
+        <p class="note">Data courtesy of NASA/JPL-Caltech. NEO Tracker is an independent project. It is not affiliated with or endorsed by NASA, JPL or Caltech. Close-approach figures are JPL's; anything the app estimates (sizes from brightness, fallback paths) is labelled in the app.</p>
+      </section>
+
+      <section id="ab-dev" class="dev">
+        <h2>Developer</h2>
         <div class="dev-head">
           <div class="dev-avatar"><span>${esc(d.initials)}</span><i class="orbit"><b></b></i></div>
           <div>
@@ -80,6 +110,10 @@ function render(el, version) {
           <div><h4>Education</h4>${d.education.map(([n, t]) => `<div class="li"><b>${esc(n)}</b><span>${esc(t)}</span></div>`).join('')}</div>
         </div>
         <div class="dev-links">${d.links.map(([n, u, i]) => `<a href="${esc(u)}" target="_blank" class="dl">${ICONS[i]}<span>${esc(n)}</span></a>`).join('')}</div>
-      </div>
+      </section>
     </div>`;
+  el.querySelectorAll('.u-nav a').forEach((a) => a.addEventListener('click', (e) => {
+    e.preventDefault(); const t = el.querySelector(a.getAttribute('href'));
+    if (t) el.scrollTo({ top: t.offsetTop - 50, behavior: 'smooth' });
+  }));
 }
