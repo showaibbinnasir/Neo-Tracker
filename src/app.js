@@ -57,12 +57,38 @@ async function init() {
   initTooltips();
   watch(['#list', '#details', '#hud', '#units', '#about-tab', '.list-legend', '#help', '.cam-panel', '#status-pill', '.list-foot']);
   wireHelpAndKeys();
+  setInterval(updateStatusbar, 1000); updateStatusbar();
   if (window.neoApi && window.neoApi.onAboutOpen) window.neoApi.onAboutOpen(() => setTab('about'));
   await refresh(false);
   const up = state.rows.filter((r) => r.jd >= nowJd()).length;
+  const lts = document.getElementById('lt-status'); if (lts) lts.textContent = state.origin === 'demo' ? 'Offline · demo' : 'Online';
   launcher.setStatus(state.origin === 'demo'
     ? 'Offline: demo data ready'
     : `✓ ${state.rows.length} close approaches loaded · ${up} upcoming`, true);
+}
+
+// ------------------------------------------------------------------ status bar (bottom) & launcher telemetry
+function updateStatusbar() {
+  const TAB_NAMES = { data: 'Data', '3d': '3D View', paths: 'Path Map', units: 'Units', about: 'About' };
+  const now = new Date(); const utc = now.toISOString().slice(11, 19);
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('sb-utc', utc); set('lt-utc', utc); set('lt-jd', nowJd().toFixed(5));
+  set('sb-src', { live: 'JPL live', cache: 'JPL cached', 'stale-cache': 'JPL cached', demo: 'Demo (offline)' }[state.origin] || 'Connecting');
+  const dot = document.getElementById('sb-dot'); if (dot) dot.classList.toggle('demo', state.origin === 'demo');
+  set('sb-obj', String(state.rows.length));
+  const up = state.rows.filter((r) => r.jd >= nowJd()).sort((a, b) => a.jd - b.jd)[0];
+  set('sb-next', up ? `${up.name} · ${relTime(up.jd - nowJd())} · ${up.distLD.toFixed(2)} LD` : '—');
+  set('sb-tab', TAB_NAMES[state.tab] || state.tab);
+  const v = state.view;
+  if (v && v.graphicsLevel) {
+    const lvl = v.graphicsLevel(); const fps = v.active && v.fpsWatch.fps ? ` · ${Math.round(v.fpsWatch.fps)} fps` : '';
+    set('sb-gfx', `${v.gfxChoice === 'auto' ? 'Auto→' : ''}${lvl}${fps}`);
+  }
+  const ltv = document.getElementById('lt-ver');
+  if (ltv && !ltv.dataset.set && window.neoApi && window.neoApi.update) {
+    ltv.dataset.set = '1';
+    window.neoApi.update.info().then((i) => set('lt-ver', `v${i.version}`)).catch(() => {});
+  }
 }
 
 // ------------------------------------------------------------------ help & keyboard

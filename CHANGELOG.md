@@ -2,6 +2,14 @@
 
 Each release's notes are taken from its section below, shown on the GitHub Release page and inside the app's update panel.
 
+## v1.5.0
+- **New sci-fi HUD interface**: the whole app is restyled as a tactical display, with near-black teal panels, cyan line work, amber highlights, corner-bracket frames, segmented meters, chamfered buttons and tabs, a faint grid and scanlines.
+- **New type**: Rajdhani for labels and headings, Share Tech Mono for every readout (bundled, SIL OFL 1.1).
+- **Status bar** along the bottom: data source, object count, next pass, current view, graphics level with frame rate, and UTC clock.
+- **Launch screen**: HUD corner frame, live telemetry (UTC, Julian Date, build, link status), a rotating reticle and a diamond start button.
+- **Path map**: HUD grid that moves with the map, a reticle on Earth, monospaced labels and a cyan/amber palette.
+- All features, controls and shortcuts are unchanged.
+
 ## v1.4.0
 - **Photoreal Earth**: new 4K day and night maps. City lights appear on the night side, terrain relief catches low sunlight, and the sun glints off oceans only. Clouds drift and cast shadows, and light turns warm along the day/night line.
 - **Real atmosphere glow**: a thin blue limb on the day side, an orange band at sunrise and sunset, and a bright halo when the Sun is behind Earth.

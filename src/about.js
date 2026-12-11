@@ -51,6 +51,7 @@ const CREDITS = [
     ['three.js', '3D rendering, OrbitControls, OBJ loader, bloom and post-processing passes (MIT licence).', 'https://threejs.org/'],
     ['electron-builder & electron-updater', 'Windows installer, packaging and in-app updates (MIT licence).', 'https://www.electron.build/'],
     ['GitHub Actions', 'Automated tests, builds and releases.', 'https://github.com/features/actions'],
+    ['Rajdhani (Indian Type Foundry) and Share Tech Mono (Carrois Type Design)', 'Interface fonts, SIL Open Font License 1.1, bundled via Fontsource.', 'https://fontsource.org/'],
   ]],
   ['Imagery', [
     ['Earth day, night-lights, terrain, ocean and cloud maps: Solar System Scope', 'CC BY 4.0, based on NASA elevation and imagery data (Blue Marble). Resized and packed as distributed with the three.js examples.', 'https://www.solarsystemscope.com/textures/'],

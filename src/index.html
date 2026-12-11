@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-7m0J8k5nQZpdK1H/gzYiOHOtB0JGwHYdZg0DoX51+uE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:">
   <title>NEO Tracker</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="theme-hud.css">
   <script type="importmap">
     {
       "imports": {
@@ -17,8 +18,11 @@
 <body>
   <div id="launcher" class="launcher">
     <canvas aria-hidden="true"></canvas>
+    <div class="launch-frame" aria-hidden="true"><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i></div>
+    <div class="launch-tele tl" aria-hidden="true">NEO tracking system<br>Link: <b>NASA/JPL SSD</b><br>Frame: <b>ECLIPJ2000</b><br>Status: <b id="lt-status">Initialising</b></div>
+    <div class="launch-tele br" aria-hidden="true">UTC <b id="lt-utc">--:--:--</b><br>JD <b id="lt-jd">-------.-----</b><br>Build <b id="lt-ver">—</b></div>
     <div class="launch-center">
-      <div class="launch-logo"><span class="logo huge"></span><i class="launch-orbit"><b></b></i></div>
+      <div class="launch-logo"><span class="logo huge"></span><i class="launch-reticle"></i><i class="launch-orbit"><b></b></i></div>
       <h1 class="launch-title">NEO&nbsp;Tracker</h1>
       <p class="launch-sub">Asteroids &amp; comets passing Earth, live from NASA/JPL</p>
       <button id="launch-go" class="launch-go" aria-label="Enter NEO Tracker" title="Enter (Enter or →)">
@@ -199,6 +203,17 @@
       </section>
     </main>
   </div>
+
+  <footer class="statusbar" id="statusbar">
+    <span><i class="dot" id="sb-dot"></i><b>Sys online</b></span>
+    <span>Src <b id="sb-src">—</b></span>
+    <span>Obj <b id="sb-obj">0</b></span>
+    <span>Next <b id="sb-next">—</b></span>
+    <span class="fill"></span>
+    <span class="sb-right">View <b id="sb-tab">Data</b></span>
+    <span>Gfx <b id="sb-gfx">—</b></span>
+    <span>UTC <b id="sb-utc">--:--:--</b></span>
+  </footer>
 
   <div id="help" class="about-modal" hidden>
     <div class="about-card help-card" role="dialog" aria-label="Help">

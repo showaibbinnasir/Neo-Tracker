@@ -6,7 +6,8 @@ const PROJ = {
   side: { name: 'Side (X–Z)', f: (p) => [p[0], p[2]], axes: ['X', 'Z → ecliptic north'] },
   front: { name: 'Front (Y–Z)', f: (p) => [p[1], p[2]], axes: ['Y', 'Z → ecliptic north'] },
 };
-const PALETTE = ['#4cc9f0', '#f72585', '#ffd166', '#06d6a0', '#ff8c42', '#b388ff', '#90e0ef', '#ef476f', '#a3e635', '#f4a261', '#7dd3fc', '#fb7185'];
+const PALETTE = ['#5fd4e6', '#f2a03d', '#9ff3ff', '#5fe0a2', '#ff6a4d', '#c4a7ff', '#7fb3ff', '#ffd27a', '#3fb7c9', '#ff9e7a', '#b5f0d4', '#e8c14f'];
+const MONO = "'Share Tech Mono', Consolas, monospace";
 
 export class PathView {
   constructor(canvas) {
@@ -21,6 +22,7 @@ export class PathView {
     this.active = false;
 
     new ResizeObserver(() => this.draw()).observe(canvas.parentElement);
+    if (document.fonts) document.fonts.ready.then(() => this.draw());
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       const k = e.deltaY > 0 ? 0.85 : 1 / 0.85;
@@ -68,34 +70,39 @@ export class PathView {
     }
     if (!this.scale) { this.fit(); return; }
     const g = this.ctx; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = '#05070d'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#04080b'; g.fillRect(0, 0, w, h);
+    // HUD grid: fine 24px grid, brighter every 5th line, anchored to the pan so it moves with the map
+    const step = 24, ox = ((w / 2 + this.pan[0]) % step + step) % step, oy = ((h / 2 + this.pan[1]) % step + step) % step;
+    for (let x = ox, k = 0; x < w; x += step, k++) { g.fillStyle = (Math.round((x - w / 2 - this.pan[0]) / step) % 5 === 0) ? 'rgba(95,212,230,0.07)' : 'rgba(95,212,230,0.03)'; g.fillRect(Math.round(x), 0, 1, h); }
+    for (let y = oy; y < h; y += step) { g.fillStyle = (Math.round((y - h / 2 - this.pan[1]) / step) % 5 === 0) ? 'rgba(95,212,230,0.07)' : 'rgba(95,212,230,0.03)'; g.fillRect(0, Math.round(y), w, 1); }
     const P = PROJ[this.proj].f;
 
     // distance rings in LD
     const [cx, cy] = this._toScreen([0, 0]);
-    g.font = '11px Segoe UI, system-ui, sans-serif'; g.textAlign = 'left';
+    g.font = `11px ${MONO}`; g.textAlign = 'left';
     for (const ld of niceRings(Math.max(w, h) / 2 / this.scale / LD_KM)) {
       const r = ld * LD_KM * this.scale;
-      g.strokeStyle = 'rgba(120,150,190,0.16)'; g.setLineDash([4, 6]); g.lineWidth = 1;
+      g.strokeStyle = 'rgba(95,212,230,0.22)'; g.setLineDash([2, 5]); g.lineWidth = 1;
       g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
-      g.fillStyle = 'rgba(150,175,210,0.55)'; g.fillText(`${ld} LD`, cx + r * 0.707 + 3, cy - r * 0.707 - 3);
+      g.fillStyle = 'rgba(127,179,189,0.85)'; g.fillText(`${ld} LD`, cx + r * 0.707 + 3, cy - r * 0.707 - 3);
     }
 
     // Moon orbit around the selected (or first) object's CA date
     const ref = this.items.find((i) => i.ap.des === this.selected) || this.items[0];
     const jdRef = ref ? ref.traj.ca.jd : null;
     if (jdRef) {
-      g.strokeStyle = 'rgba(180,190,210,0.35)'; g.lineWidth = 1; g.beginPath();
+      g.strokeStyle = 'rgba(200,220,225,0.35)'; g.lineWidth = 1; g.beginPath();
       for (let k = 0; k <= 200; k++) { const s = this._toScreen(P(moonGeo(jdRef - 13.7 + (27.4 * k) / 200))); k ? g.lineTo(...s) : g.moveTo(...s); }
       g.stroke();
       const m = this._toScreen(P(moonGeo(jdRef)));
       g.fillStyle = '#c9ccd4'; g.beginPath(); g.arc(m[0], m[1], Math.max(2.5, 1737 * this.scale), 0, Math.PI * 2); g.fill();
-      g.fillStyle = 'rgba(200,205,215,0.8)'; g.fillText('Moon', m[0] + 6, m[1] - 6);
+      g.fillStyle = 'rgba(200,220,225,0.85)'; g.font = `10.5px ${MONO}`; g.fillText('MOON', m[0] + 6, m[1] - 6);
     }
 
     // paths
     this._hits = [];
     const placed = [];
+    { const er0 = Math.max(4, EARTH_R * this.scale) + 7; placed.push([cx - er0 - 66, cy - 20, 60, 20]); } // keep clear of the EARTH label (left of Earth)
     const selIt = this.items.find((i) => i.ap.des === this.selected);
     if (selIt) { const c = this._toScreen(P(selIt.traj.ca.p)); placed.push([c[0] + 6, c[1] - 16, 190, 30]); }
     const sorted = [...this.items].sort((a, b) => (a.ap.des === this.selected) - (b.ap.des === this.selected));
@@ -121,9 +128,9 @@ export class PathView {
       this._hits.push({ des: it.ap.des, x: ca[0], y: ca[1], it });
       if (!sel && placed.some((b) => overlap(b, box))) { g.globalAlpha = 1; continue; }
       if (!sel) placed.push(box);
-      g.fillStyle = '#e8eef7'; g.font = sel ? '600 12px Segoe UI, system-ui' : '11px Segoe UI, system-ui';
+      g.fillStyle = sel ? '#ffffff' : '#d3eef3'; g.font = sel ? `12.5px ${MONO}` : `11px ${MONO}`;
       g.fillText(`${it.ap.name}`, ca[0] + 8, ca[1] - 4);
-      g.fillStyle = 'rgba(200,215,235,0.8)'; g.font = '10.5px Segoe UI, system-ui';
+      g.fillStyle = 'rgba(127,179,189,0.9)'; g.font = `10px ${MONO}`;
       g.fillText(`${(it.traj.ca.dist / LD_KM).toFixed(2)} LD · ${fmtUtc(it.traj.ca.jd).slice(0, 16)}`, ca[0] + 8, ca[1] + 9);
       g.globalAlpha = 1;
     }
@@ -131,17 +138,23 @@ export class PathView {
     // Earth (true scale, min 4px)
     const er = Math.max(4, EARTH_R * this.scale);
     const grd = g.createRadialGradient(cx - er * 0.3, cy - er * 0.3, er * 0.1, cx, cy, er);
-    grd.addColorStop(0, '#9fd3ff'); grd.addColorStop(1, '#1d4e89');
+    grd.addColorStop(0, '#9ff3ff'); grd.addColorStop(1, '#165a68');
     g.fillStyle = grd; g.beginPath(); g.arc(cx, cy, er, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#cfe6ff'; g.font = '600 11px Segoe UI, system-ui'; g.fillText('Earth', cx + er + 4, cy + 4);
+    // Earth reticle
+    g.strokeStyle = 'rgba(159,243,255,0.8)'; g.lineWidth = 1;
+    const rr = er + 7;
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; g.beginPath(); g.arc(cx, cy, rr, a - 0.35, a + 0.35); g.stroke(); }
+    g.beginPath(); g.moveTo(cx - rr - 8, cy); g.lineTo(cx - rr - 2, cy); g.moveTo(cx + rr + 2, cy); g.lineTo(cx + rr + 8, cy);
+    g.moveTo(cx, cy - rr - 8); g.lineTo(cx, cy - rr - 2); g.moveTo(cx, cy + rr + 2); g.lineTo(cx, cy + rr + 8); g.stroke();
+    g.fillStyle = '#9ff3ff'; g.font = `11px ${MONO}`; g.textAlign = 'right'; g.fillText('EARTH', cx - rr - 10, cy - 6); g.textAlign = 'left';
 
     // legend / axes
-    g.fillStyle = 'rgba(190,205,225,0.75)'; g.font = '11px Segoe UI, system-ui';
+    g.fillStyle = 'rgba(127,179,189,0.85)'; g.font = `10.5px ${MONO}`;
     g.fillText(`${PROJ[this.proj].name}  ·  horizontal: ${PROJ[this.proj].axes[0]}  ·  vertical: ${PROJ[this.proj].axes[1]}`, 12, h - 12);
     g.textAlign = 'right';
     g.fillText(`${this.items.length} path${this.items.length === 1 ? '' : 's'} · scroll to zoom · drag to pan · click a marker to select`, w - 12, h - 12);
     if (!this.items.length) {
-      g.textAlign = 'center'; g.fillStyle = 'rgba(210,220,235,0.8)'; g.font = '14px Segoe UI, system-ui';
+      g.textAlign = 'center'; g.fillStyle = 'rgba(159,243,255,0.85)'; g.font = `13px ${MONO}`;
       g.fillText('No paths loaded yet. Select objects in the list or press "Load all paths".', w / 2, h / 2 - 40);
     }
     g.textAlign = 'left';
