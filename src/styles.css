@@ -403,3 +403,9 @@ abbr.term:hover, .term[data-term]:hover { color: #fff; border-bottom-color: #4cc
 /* list rows: name | distance, then full-width time line and stats line */
 .item .dt { grid-column: 1 / -1; }
 .item .sub { grid-column: 1 / -1; text-align: left; }
+
+/* graphics quality control */
+.gfx-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gfx-row label { cursor: help; }
+.gfx-row select { background: #0a0f1a; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; flex: 1; max-width: 130px; }
+#gfx-info { font-variant-numeric: tabular-nums; }

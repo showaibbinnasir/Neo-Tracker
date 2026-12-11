@@ -2,6 +2,12 @@
 
 Each release's notes are taken from its section below, shown on the GitHub Release page and inside the app's update panel.
 
+## v1.4.0
+- **Photoreal Earth**: new 4K day and night maps. City lights appear on the night side, terrain relief catches low sunlight, and the sun glints off oceans only. Clouds drift and cast shadows, and light turns warm along the day/night line.
+- **Real atmosphere glow**: a thin blue limb on the day side, an orange band at sunrise and sunset, and a bright halo when the Sun is behind Earth.
+- **Cinematic look**: HDR rendering with bloom (Sun, city lights, ocean glint), a lens flare that fades when Earth or the Moon covers the Sun, plus subtle colour grading, vignette and film grain.
+- **Graphics setting** (3D View ▸ Graphics): Auto, Low, Medium, High, Ultra. Auto picks a level from your graphics card and lowers it if the frame rate drops. The current frame rate is shown under the setting.
+
 ## v1.3.0
 - **Launch screen**: a starry night with a drifting Milky Way and shooting stars. Press the arrow (or Enter / →) to warp into the app. Data loads in the background, and the screen shows when it's ready.
 - **Hover to learn**: every unit and short form (LD, au, km/s, PHA, MOID, RA/Dec, v∞, 3σ, H, orbit classes, orbital elements…) shows its full form and meaning when you point at it.

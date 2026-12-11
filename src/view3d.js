@@ -1,11 +1,15 @@
 // Real-scale 3D encounter view (km, geocentric ecliptic J2000, +Z = ecliptic north).
-// Three render passes: background (stars, Sun) -> world (Earth, Moon, paths) -> object (asteroid at origin).
+// Render stack: background (stars, Sun) -> world (Earth, Moon, paths) -> object (asteroid at origin) -> lens flare,
+// then (Medium and above) bloom, tone mapping and colour grading in src/postfx.js.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
   EARTH_R, MOON_R, LD_KM, OBLIQUITY, DAY_S, gmst, moonGeo, sunDirection, sampleAt, vlen, vnorm, rng,
 } from './astro.js';
 import { buildRock, buildCometParts, meshFromObj, parseExtent } from './asteroidModel.js';
+import { Earth } from './earth.js';
+import { PostFX, LensFlare } from './postfx.js';
+import { PRESETS, ORDER, loadChoice, saveChoice, detectLevel, FpsWatch } from './graphics.js';
 
 const Z_UP = new THREE.Vector3(0, 0, 1);
 const COL_FAR = new THREE.Color(0x39c6ff);
@@ -52,6 +56,16 @@ export class View3D {
     this._buildObjectScene();
     this._setupCockpitControls();
 
+    // Graphics quality
+    this.flare = new LensFlare();
+    this.post = null;
+    this.gfxChoice = loadChoice();
+    this.autoInfo = detectLevel(r);
+    this.autoLevel = this.autoInfo.level;
+    this.onGraphicsDrop = null;
+    this.fpsWatch = new FpsWatch(() => this._autoStepDown());
+    this._applyGraphics();
+
     new ResizeObserver(() => this._resize()).observe(container);
     this._resize();
     this._last = performance.now();
@@ -73,8 +87,13 @@ export class View3D {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     this.bgScene.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, depthWrite: false })));
-    this.sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex([255, 244, 214]), blending: THREE.AdditiveBlending, depthWrite: false }));
-    this.sunSprite.scale.set(90, 90, 1);
+    // Sun: a small HDR core (bright enough to bloom) inside a wide soft glow.
+    this.sunSprite = new THREE.Group();
+    const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex([255, 246, 225]), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: true }));
+    core.material.color.setRGB(7, 6.6, 6); core.scale.set(16, 16, 1);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex([255, 214, 160]), blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 }));
+    halo.scale.set(130, 130, 1);
+    this.sunSprite.add(halo, core);
     this.bgScene.add(this.sunSprite);
   }
 
@@ -85,21 +104,13 @@ export class View3D {
     s.add(new THREE.AmbientLight(0x334466, 0.06));
 
     const tl = new THREE.TextureLoader();
-    const earthMap = tl.load('../assets/earth_atmos_2048.jpg'); earthMap.colorSpace = THREE.SRGBColorSpace; earthMap.anisotropy = 8;
-    const cloudMap = tl.load('../assets/earth_clouds_1024.png');
     const moonMap = tl.load('../assets/moon_1024.jpg'); moonMap.colorSpace = THREE.SRGBColorSpace;
 
-    // Earth: tilt group (equatorial frame) -> spin group (rotates by GMST).
-    this.earthTilt = new THREE.Group();
+    // Earth: tilt group (equatorial frame) -> spin group (rotates by GMST). See src/earth.js.
+    this.earth = new Earth();
+    this.earthTilt = this.earth.tilt;
     this.earthTilt.rotation.x = -OBLIQUITY;
-    this.earthSpin = new THREE.Group();
-    this.earthTilt.add(this.earthSpin);
-    const eg = new THREE.SphereGeometry(EARTH_R, 128, 64); eg.rotateX(Math.PI / 2);
-    this.earthSpin.add(new THREE.Mesh(eg, new THREE.MeshPhongMaterial({ map: earthMap, shininess: 12, specular: 0x222233 })));
-    const cg = new THREE.SphereGeometry(EARTH_R * 1.008, 96, 48); cg.rotateX(Math.PI / 2);
-    this.clouds = new THREE.Mesh(cg, new THREE.MeshLambertMaterial({ map: cloudMap, transparent: true, opacity: 0.55, depthWrite: false }));
-    this.earthSpin.add(this.clouds);
-    this.earthTilt.add(new THREE.Mesh(new THREE.SphereGeometry(EARTH_R * 1.03, 96, 48), atmosphereMaterial()));
+    this.earthSpin = this.earth.spin;
     s.add(this.earthTilt);
 
     // Geostationary ring (equatorial plane).
@@ -114,6 +125,7 @@ export class View3D {
 
     // Object marker (screen-size glow) + CA marker + path lines are created per encounter.
     this.objMarker = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex([255, 210, 120]), sizeAttenuation: false, depthTest: false, transparent: true, blending: THREE.AdditiveBlending }));
+    this.objMarker.material.color.setScalar(2.2);
     this.objMarker.scale.set(0.035, 0.035, 1);
     this.objMarker.renderOrder = 10;
     s.add(this.objMarker);
@@ -159,7 +171,7 @@ export class View3D {
   onChange(fn) { this.listeners.push(fn); }
   _emit() { for (const f of this.listeners) f(this.state()); }
 
-  setActive(on) { this.active = on; if (on) { this._resize(); this._last = performance.now(); } }
+  setActive(on) { this.active = on; if (on) { this._resize(); this._last = performance.now(); this.fpsWatch.reset(3); } }
 
   // enc = { ap, details, traj }
   setEncounter(enc) {
@@ -278,6 +290,7 @@ export class View3D {
       pos: s.p, vel: s.v, dist, alt: dist - EARTH_R, speedKms: vlen(s.v), moonDist: vlen(sub3(s.p, moonGeo(this.jd))),
       radiusKm: this.radiusKm, shapeSource: this.shapeSource, cometOn: this.cometOn, trackEarth: this.trackEarth,
       rotPeriodH: this.rotPeriodH, axes: this.axes,
+      gfxChoice: this.gfxChoice, gfxLevel: this.graphicsLevel(), fps: this.fpsWatch.fps,
     };
   }
 
@@ -330,14 +343,13 @@ export class View3D {
     this.objPos = new THREE.Vector3(...s.p);
     this.objVel = new THREE.Vector3(...s.v);
 
-    this.earthSpin.rotation.z = gmst(jd);
-    this.clouds.rotation.z = (jd * 0.15) % (Math.PI * 2);
     const mp = moonGeo(jd);
     this.moon.position.set(...mp);
     this.moon.lookAt(0, 0, 0); this.moon.rotateY(Math.PI / 2);
 
     const sd = new THREE.Vector3(...sunDirection(jd));
     this.sunDir = sd;
+    this.earth.update(gmst(jd), sd, jd);
     this.sun.position.copy(sd).multiplyScalar(1e6);
     this.objSun.position.copy(sd);
     this.earthshine.position.copy(this.objPos).negate().normalize();
@@ -368,7 +380,8 @@ export class View3D {
       this._emitThrottled();
     }
     if (this.enc) this._updateCamera();
-    this._render();
+    this._render(dt);
+    this.fpsWatch.tick(this.gfxChoice === 'auto');
   }
 
   _emitThrottled() { const t = performance.now(); if (!this._lastEmit || t - this._lastEmit > 80) { this._lastEmit = t; this._emit(); } }
@@ -398,9 +411,21 @@ export class View3D {
     this.camera.updateProjectionMatrix();
   }
 
-  _render() {
-    const r = this.renderer;
+  _render(dt = 0.016) {
     this.camera.updateMatrixWorld();
+    if (this.enc && this.sunDir) {
+      this.flare.update(this.camera, this.sunDir, [
+        { center: new THREE.Vector3(0, 0, 0), radius: EARTH_R * 1.01 },
+        { center: this.moon.position, radius: MOON_R },
+      ], this.camera.aspect);
+    }
+    if (this.post) this.post.render(dt);
+    else { this.renderer.setRenderTarget(null); this._drawStack(this.renderer); }
+    this._updateLabels();
+  }
+
+  // The whole scene, drawn into whatever target is bound (screen, or the post-processing buffer).
+  _drawStack(r) {
     r.clear();
     // background: rotation only
     this.bgCam.quaternion.copy(this.camera.quaternion); this.bgCam.fov = this.camera.fov; this.bgCam.aspect = this.camera.aspect;
@@ -418,7 +443,42 @@ export class View3D {
       this.objRoot.visible = !earthOccludes(this.camera.position, this.objPos);
       r.render(this.objScene, this.objCam);
     }
-    this._updateLabels();
+    if (this.post) this.flare.draw(r);
+  }
+
+  // ---------------------------------------------------------------- graphics quality
+  graphicsLevel() { return this.gfxChoice === 'auto' ? this.autoLevel : this.gfxChoice; }
+
+  setGraphics(choice) {
+    this.gfxChoice = choice;
+    if (choice === 'auto') this.autoLevel = this.autoInfo.level;
+    saveChoice(choice);
+    this._applyGraphics();
+    this._emit();
+  }
+
+  _autoStepDown() {
+    const k = ORDER.indexOf(this.autoLevel);
+    if (k <= 0 || !this.active) return;
+    this.autoLevel = ORDER[k - 1];
+    this._applyGraphics();
+    if (this.onGraphicsDrop) this.onGraphicsDrop(PRESETS[this.autoLevel].label);
+    this._emit();
+  }
+
+  _applyGraphics() {
+    const p = PRESETS[this.graphicsLevel()];
+    const r = this.renderer;
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, p.pixelRatio);
+    r.setPixelRatio(this.pixelRatio);
+    this.earth.setQuality(p.tex, Math.min(p.aniso, r.capabilities.getMaxAnisotropy()));
+    this.flare.enabled = p.flare;
+    if (p.post) {
+      if (!this.post) this.post = new PostFX(r, (rr) => this._drawStack(rr));
+      this.post.configure({ bloom: p.bloom, bloomStrength: p.bloomStrength, grade: p.grade, samples: p.samples });
+    } else if (this.post) { this.post.dispose(); this.post = null; }
+    this._resize();
+    this.fpsWatch.reset();
   }
 
   _updateLabels() {
@@ -447,6 +507,7 @@ export class View3D {
   _resize() {
     const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h);
+    if (this.post) this.post.setSize(w, h, this.pixelRatio || 1);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
 }
@@ -486,29 +547,4 @@ function ringTex() {
 function ringLine(radius, n, color, opacity) {
   const pts = []; for (let k = 0; k <= n; k++) { const a = (k / n) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * radius, Math.sin(a) * radius, 0)); }
   return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
-}
-
-function atmosphereMaterial() {
-  return new THREE.ShaderMaterial({
-    uniforms: {},
-    vertexShader: `
-      #include <common>
-      #include <logdepthbuf_pars_vertex>
-      varying vec3 vN; varying vec3 vV;
-      void main(){
-        vec4 mv = modelViewMatrix * vec4(position,1.0);
-        vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz);
-        gl_Position = projectionMatrix * mv;
-        #include <logdepthbuf_vertex>
-      }`,
-    fragmentShader: `
-      #include <logdepthbuf_pars_fragment>
-      varying vec3 vN; varying vec3 vV;
-      void main(){
-        #include <logdepthbuf_fragment>
-        float f = pow(1.0 - abs(dot(vN, vV)), 3.0);
-        gl_FragColor = vec4(0.35, 0.6, 1.0, 1.0) * f * 1.2;
-      }`,
-    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.BackSide,
-  });
 }

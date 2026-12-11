@@ -395,6 +395,17 @@ function wire3dControls() {
     e.target.value = '';
   });
   $('#btn-reset-shape').addEventListener('click', () => v.resetShape());
+  if (v.setGraphics) {
+    $('#sel-gfx').value = v.gfxChoice;
+    $('#sel-gfx').addEventListener('change', (e) => v.setGraphics(e.target.value));
+    v.onGraphicsDrop = (label) => toast(`Graphics lowered to ${label} for smoother motion. You can change this under 3D View ▸ Graphics.`, 7000);
+    const LEVEL = { low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
+    setInterval(() => {
+      if (state.tab !== '3d') return;
+      const fps = v.fpsWatch.fps ? ` · ${Math.round(v.fpsWatch.fps)} fps` : '';
+      $('#gfx-info').textContent = (v.gfxChoice === 'auto' ? `Auto → ${LEVEL[v.autoLevel]}` : LEVEL[v.gfxChoice]) + fps;
+    }, 1000);
+  } else { $('#sel-gfx').disabled = true; }
   window.addEventListener('keydown', (e) => {
     if (state.tab !== '3d' || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || document.body.classList.contains('launching')) return;
     if (e.code === 'Space') { e.preventDefault(); v.setPlaying(!v.playing); }

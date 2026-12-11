@@ -3,7 +3,7 @@
 A Windows desktop app that shows asteroids and comets passing close to Earth. It uses NASA/JPL's free public APIs, and you don't need an API key.
 
 - **Data**: lists upcoming close approaches. For the selected object it shows the approach time with uncertainty, distance (km / LD / au) with the 3σ range, and speed. It also shows its position at closest approach (geocentric X/Y/Z, velocity, RA/Dec), orbital elements and physical data.
-- **3D View**: shows the encounter at true scale. Earth rotates and is lit by the Sun, the Moon is in its real position, and the trajectory line is coloured by distance. A timeline lets you move through the pass.
+- **3D View**: shows the encounter at true scale, with a photoreal Earth (city lights at night, ocean glint, drifting clouds, atmosphere glow), bloom and lens flare. Graphics quality is under 3D View ▸ Graphics (Auto/Low/Medium/High/Ultra). Earth rotates and is lit by the Sun, the Moon is in its real position, and the trajectory line is coloured by distance. A timeline lets you move through the pass.
   - **Earth** camera: orbit around Earth.
   - **Chase** camera: follows the object. Drag to look around it, scroll to zoom from its surface out to Earth.
   - **Cockpit** camera: sit on the object. Drag to look around, scroll to zoom the lens. "Look at Earth" locks the view back onto Earth.

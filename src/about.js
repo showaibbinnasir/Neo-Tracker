@@ -48,12 +48,13 @@ const CREDITS = [
   ]],
   ['Software', [
     ['Electron', 'Desktop app framework (MIT licence).', 'https://www.electronjs.org/'],
-    ['three.js', '3D rendering, OrbitControls, OBJ loader (MIT licence).', 'https://threejs.org/'],
+    ['three.js', '3D rendering, OrbitControls, OBJ loader, bloom and post-processing passes (MIT licence).', 'https://threejs.org/'],
     ['electron-builder & electron-updater', 'Windows installer, packaging and in-app updates (MIT licence).', 'https://www.electron.build/'],
     ['GitHub Actions', 'Automated tests, builds and releases.', 'https://github.com/features/actions'],
   ]],
   ['Imagery', [
-    ['Earth, cloud and Moon textures', 'From the three.js example assets (MIT-licensed repository).', 'https://github.com/mrdoob/three.js/tree/dev/examples/textures/planets'],
+    ['Earth day, night-lights, terrain, ocean and cloud maps: Solar System Scope', 'CC BY 4.0, based on NASA elevation and imagery data (Blue Marble). Resized and packed as distributed with the three.js examples.', 'https://www.solarsystemscope.com/textures/'],
+    ['Moon texture', 'From the three.js example assets (MIT-licensed repository).', 'https://github.com/mrdoob/three.js/tree/dev/examples/textures/planets'],
   ]],
 ];
 

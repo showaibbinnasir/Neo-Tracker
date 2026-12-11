@@ -132,6 +132,18 @@
           <label class="chk"><input type="checkbox" id="chk-labels" checked> Labels</label>
           <label class="btn small file">Load shape (.obj)<input type="file" id="file-obj" accept=".obj"></label>
           <button id="btn-reset-shape" class="btn small">Procedural shape</button>
+          <div class="sep"></div>
+          <div class="gfx-row">
+            <label for="sel-gfx" data-tip-text="Picture quality. Auto picks a level for your graphics card and lowers it if frames drop.">Graphics</label>
+            <select id="sel-gfx">
+              <option value="auto">Auto</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="ultra">Ultra</option>
+            </select>
+          </div>
+          <div class="hint" id="gfx-info"></div>
           <div class="hint" id="cam-hint"></div>
         </div>
         <div class="timeline">
