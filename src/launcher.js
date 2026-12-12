@@ -1,6 +1,11 @@
 // Launch screen: starry night with shooting stars; the arrow (or Enter / →) warps into the app.
-export function initLauncher({ onEnter, statusText }) {
+export function initLauncher({ onEnter }) {
   const root = document.getElementById('launcher');
+  // Reopened from the tray or a notification: go straight to the app.
+  if (new URLSearchParams(location.search).get('skipLauncher')) {
+    root.remove();
+    return { setStatus() {} };
+  }
   const cv = root.querySelector('canvas');
   const g = cv.getContext('2d');
   const btn = document.getElementById('launch-go');

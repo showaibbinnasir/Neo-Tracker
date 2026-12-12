@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('neoApi', {
   closeApproaches: (opts) => ipcRenderer.invoke('cad:list', opts),
   sbdbLookup: (des) => ipcRenderer.invoke('sbdb:lookup', des),
+  sbdbQuery: (q) => ipcRenderer.invoke('sbdb:query', q),
   horizonsVectors: (req) => ipcRenderer.invoke('horizons:vectors', req),
   clearCache: () => ipcRenderer.invoke('cache:clear'),
   win: {
@@ -15,17 +16,14 @@ contextBridge.exposeInMainWorld('neoApi', {
     menu: (x, y) => ipcRenderer.invoke('app:menu', x, y),
   },
   onAboutOpen: (fn) => ipcRenderer.on('about:open', () => fn()),
-  agent: {
-    status: () => ipcRenderer.invoke('agent:status'),
-    setKey: (k) => ipcRenderer.invoke('agent:set-key', k),
-    clearKey: () => ipcRenderer.invoke('agent:clear-key'),
-    setModel: (m) => ipcRenderer.invoke('agent:set-model', m),
-    reset: () => ipcRenderer.invoke('agent:reset'),
-    cancel: () => ipcRenderer.invoke('agent:cancel'),
-    ask: (text, tools, system) => ipcRenderer.invoke('agent:ask', { text, tools, system }),
-    onEvent: (fn) => ipcRenderer.on('agent:event', (_e, evt) => fn(evt)),
-    onTool: (fn) => ipcRenderer.on('agent:tool', (_e, call) => fn(call)),
-    toolResult: (callId, result) => ipcRenderer.invoke('agent:tool-result', { callId, result }),
+  alerts: {
+    status: () => ipcRenderer.invoke('alerts:status'),
+    set: (partial) => ipcRenderer.invoke('alerts:set', partial),
+    check: () => ipcRenderer.invoke('alerts:check'),
+    test: () => ipcRenderer.invoke('alerts:test'),
+    onStatus: (fn) => ipcRenderer.on('alerts:status', (_e, s) => fn(s)),
+    onOpen: (fn) => ipcRenderer.on('alerts:open', () => fn()),
+    onSelect: (fn) => ipcRenderer.on('alert:select', (_e, des) => fn(des)),
   },
   update: {
     info: () => ipcRenderer.invoke('update:info'),

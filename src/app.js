@@ -11,7 +11,9 @@ import { initTitlebar } from './titlebar.js';
 import { renderAbout } from './about.js';
 import { initTooltips, watch } from './glossary.js';
 import { initLauncher } from './launcher.js';
-import { initAssistant } from './assistant.js';
+import { initAlerts } from './alerts.js';
+import { annotate } from './glossary.js';
+import { initPatternStudy, onPatternTabShown } from './pattern.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -58,10 +60,14 @@ async function init() {
   initTooltips();
   watch(['#list', '#details', '#hud', '#units', '#about-tab', '.list-legend', '#help', '.cam-panel', '#status-pill', '.list-foot']);
   wireHelpAndKeys();
-  initAssistant({ state, select, setTab, getDetails, getTraj, refresh, renderList, toast, loadAllPaths, syncPaths });
+  window.__annotate = annotate;
+  initAlerts({ selectByDes, toast });
+  initPatternStudy();
   setInterval(updateStatusbar, 1000); updateStatusbar();
   if (window.neoApi && window.neoApi.onAboutOpen) window.neoApi.onAboutOpen(() => setTab('about'));
   await refresh(false);
+  const want = new URLSearchParams(location.search).get('select');
+  if (want) selectByDes(want);
   const up = state.rows.filter((r) => r.jd >= nowJd()).length;
   const lts = document.getElementById('lt-status'); if (lts) lts.textContent = state.origin === 'demo' ? 'Offline · demo' : 'Online';
   launcher.setStatus(state.origin === 'demo'
@@ -69,9 +75,24 @@ async function init() {
     : `✓ ${state.rows.length} close approaches loaded · ${up} upcoming`, true);
 }
 
+// Open an object by designation (from a notification or the alerts panel), widening the list if needed.
+async function selectByDes(des) {
+  let ap = state.rows.find((r) => r.des === des);
+  if (!ap) {
+    $('#f-days').value = '60'; $('#f-ld').value = '20';
+    await refresh(false);
+    ap = state.rows.find((r) => r.des === des);
+  }
+  if (!ap) { toast(`${des} is not in the current close-approach list.`); return; }
+  if (state.tab === 'units' || state.tab === 'about') setTab('data');
+  await select(ap);
+  const el = document.querySelector(`#list .item[data-des="${CSS.escape(des)}"]`);
+  if (el) el.scrollIntoView({ block: 'nearest' });
+}
+
 // ------------------------------------------------------------------ status bar (bottom) & launcher telemetry
 function updateStatusbar() {
-  const TAB_NAMES = { data: 'Data', '3d': '3D View', paths: 'Path Map', units: 'Units', about: 'About' };
+  const TAB_NAMES = { data: 'Data', '3d': '3D View', paths: 'Path Map', units: 'Units', about: 'About', pattern: 'Pattern Study' };
   const now = new Date(); const utc = now.toISOString().slice(11, 19);
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
   set('sb-utc', utc); set('lt-utc', utc); set('lt-jd', nowJd().toFixed(5));
@@ -142,6 +163,7 @@ function setTab(tab) {
   if (tab === '3d' && state.selected) ensure3d(state.selected);
   if (tab === 'paths') syncPaths();
   if (tab === 'units') renderUnitsTab();
+  if (tab === 'pattern') onPatternTabShown();
   if (tab === 'about' && !$('#about-tab').childElementCount) renderAbout($('#about-tab'));
 }
 
@@ -466,7 +488,7 @@ function updateHud(s) {
     <div class="row"><span>Distance to Moon</span><span>${fmtKm(s.moonDist)}</span></div>
     <div class="row"><span>Closest approach</span><span>${Math.abs(toCa) < 1 / 1440 ? 'NOW' : (toCa > 0 ? 'in ' : '') + fmtDuration(toCa).replace(/^[+-]/, '') + (toCa < 0 ? ' ago' : '')}</span></div>
     <div class="row"><span>Size / spin</span><span>${(s.radiusKm * 2000).toFixed(0)} m · ${s.rotPeriodH.toFixed(1)} h</span></div>
-    <div class="row"><span>Shape</span><span>${esc(s.shapeSource)}${s.axes ? ' (JPL axis ratios)' : ''}</span></div>`;
+    <div class="row"><span>Model</span><span class="term" data-tip-text="${esc(s.shapeWhy || '')}">${esc(s.shapeSource)}</span></div>`;
   $('#time-label').textContent = fmtUtc(s.jd, true);
   $('#btn-play').textContent = s.playing ? '❚❚' : '▶';
   const [a, b] = s.window;

@@ -2,6 +2,20 @@
 
 Each release's notes are taken from its section below, shown on the GitHub Release page and inside the app's update panel.
 
+## v1.7.0
+- **Ask & Show assistant removed.** It needed a paid Anthropic API key, which most people won't set up. Everything else works without any key.
+- **New Pattern Study tab**: are close passes patterned, or coincidence? It pulls every pass within 0.5, 1 or 2 LD over the last 6 months, 1 year or 2 years from JPL, plus the orbits of those objects and counts for all near-Earth asteroids, then tests:
+  - Moon phase at each pass, month of the year, how close they come, size, warning time, orbit type, orbit tilt and speed.
+  - Each chart compares what was seen with what chance predicts, gives the test result (χ², KS or z-test) and a plain-English verdict: **Real physics**, **How we look** (telescope bias) or **No pattern**.
+  - Works offline from a built-in JPL snapshot (Dec 2025 – Dec 2026).
+- **Close-approach alerts** (bell button in the toolbar): a Windows notification when JPL lists a new pass within your distance (0.25–10 LD). It also tells you when JPL revises a pass and reminds you 24 hours and 1 hour before. Clicking a notification opens that object. Recent alerts and the passes being watched are in the bell panel.
+- **Runs in the background**: closing the window keeps NEO Tracker in the system tray, still checking JPL (every 1–24 h, your choice). The tray menu shows the next pass and can check now, pause alerts or quit. Optional **Start with Windows** starts it quietly in the tray.
+- **Better asteroids**: shapes now follow physics, using what JPL knows about each object.
+  - Rubble piles, spinning tops with an equatorial ridge (fast-spinning large bodies, like Bennu and Ryugu), contact binaries (two lobes), solid monoliths (spin faster than 2.2 h, too fast for loose rubble) and elongated bodies.
+  - Surface colour comes from the spectral type or albedo (dark carbon-rich C, stony S, metal-rich X/M, bright E, basaltic V). When JPL has neither, the app picks one from typical near-Earth asteroid proportions and labels it "assumed".
+  - Hundreds of boulders, crater rims, darker hollows, and self-shadowing on Medium graphics and above. The spin axis now matches the body's shape.
+  - The 3D panel's **Model** row says which shape and surface were chosen; hover it for the reason.
+
 ## v1.6.0
 - **Ask & Show assistant** (Ask button, or Ctrl+K): ask in plain English, e.g. "What's the closest asteroid this month?" or "Show me the next pass from the asteroid in cockpit view".
   - It answers with live NASA/JPL figures, fetched through the app's own data tools, and never from memory.

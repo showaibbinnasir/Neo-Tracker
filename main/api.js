@@ -11,9 +11,10 @@ try { const { net } = require('electron'); if (net && net.fetch) netFetch = net.
 const CAD_URL = 'https://ssd-api.jpl.nasa.gov/cad.api';
 const SBDB_URL = 'https://ssd-api.jpl.nasa.gov/sbdb.api';
 const HORIZONS_URL = 'https://ssd.jpl.nasa.gov/api/horizons.api';
+const SBDB_QUERY_URL = 'https://ssd-api.jpl.nasa.gov/sbdb_query.api';
 
 const HOUR = 3600e3;
-const TTL = { cad: 3 * HOUR, sbdb: 7 * 24 * HOUR, horizons: 7 * 24 * HOUR };
+const TTL = { cad: 3 * HOUR, sbdb: 7 * 24 * HOUR, horizons: 7 * 24 * HOUR, sbdbq: 7 * 24 * HOUR };
 
 let cacheDir = null;
 
@@ -76,7 +77,7 @@ async function cached(kind, key, fetcher, force = false) {
 function closeApproaches(opts = {}) {
   const p = new URLSearchParams();
   if (opts.des) {
-    // Every Earth approach of one object (used by the assistant): 1900-2200 within 0.2 au.
+    // Every Earth approach of one object: 1900-2200 within 0.2 au.
     p.set('des', String(opts.des));
     p.set('date-min', opts.dateMin || '1900-01-01');
     p.set('date-max', opts.dateMax || '2200-01-01');
@@ -127,6 +128,24 @@ function sbdbLookup(des) {
       },
       phys,
     };
+  });
+}
+
+// ---- SBDB Query (many objects / population counts) -------------------------
+// q: { fields: 'pdes,class,a,e,i', group: 'neo', kind: 'a', cls: 'APO', cdata: {AND:[...]} or {OR:[...]}, limit, countOnly }
+function sbdbQuery(q = {}) {
+  const p = new URLSearchParams();
+  p.set('fields', q.countOnly ? 'pdes' : (q.fields || 'pdes'));
+  if (q.group) p.set('sb-group', q.group);
+  if (q.kind) p.set('sb-kind', q.kind);
+  if (q.cls) p.set('sb-class', q.cls);
+  if (q.cdata) p.set('sb-cdata', JSON.stringify(q.cdata));
+  if (q.countOnly) p.set('limit', '1'); else if (q.limit) p.set('limit', String(q.limit));
+  const url = `${SBDB_QUERY_URL}?${p.toString()}`;
+  return cached('sbdbq', url, async () => {
+    const j = await httpJson(url);
+    const fields = j.fields || [];
+    return { count: Number(j.count || 0), rows: q.countOnly ? [] : (j.data || []).map((r) => Object.fromEntries(fields.map((f, i) => [f, r[i]]))) };
   });
 }
 
@@ -190,4 +209,4 @@ function horizonsVectors(req) {
   });
 }
 
-module.exports = { init, closeApproaches, sbdbLookup, horizonsVectors, clearCache, _test: { parseVectors, horizonsCommand, jdToCal } };
+module.exports = { init, closeApproaches, sbdbLookup, sbdbQuery, horizonsVectors, clearCache, _test: { parseVectors, horizonsCommand, jdToCal } };

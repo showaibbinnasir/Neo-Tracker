@@ -28,6 +28,9 @@ using NASA/JPL's public APIs, and shows each pass as:
 | R10 | Path map: all loaded trajectories, zoom/pan, three projections, labels. |
 | R11 | Export list as CSV. |
 | R12 | Package as a Windows app (portable zip and installer). |
+| R13 | Pattern study: fetch every pass within a distance limit over a past window, the passers' orbits and NEO population counts; test Moon phase, month, distance (d² law), size, discovery lead time, orbit class and tilt; label each as physics, observation bias or chance. Bundled JPL snapshot when offline. |
+| R14 | Alerts: background JPL check (1–24 h) in the main process; Windows notifications for new passes within a threshold, revisions (>15 % distance or >1 h time), and reminders 24 h and 1 h before; history and watch list in the UI. |
+| R15 | Background running: tray icon and menu, close-to-tray, single instance, optional start with Windows (hidden, `--background`). |
 
 ## 3. Data sources (no API key needed)
 
@@ -45,6 +48,8 @@ Units inside the app: **km, km/s, Julian Date (TDB)**. Frame: **geocentric eclip
 ┌──────────────── Electron main process ────────────────┐
 │ main.js        window, menu, IPC                      │
 │ main/api.js    HTTP (Chromium net stack → OS proxies) │
+│ main/alerts.js background checks, notifications, tray │
+│ main/alerts-logic.js  pure alert rules (tested)       │
 │                disk cache (userData/cache, TTL)       │
 └───────────────▲──────────────────────────────────────-┘
                 │ IPC (contextBridge: window.neoApi)
@@ -55,7 +60,9 @@ Units inside the app: **km, km/s, Julian Date (TDB)**. Frame: **geocentric eclip
 │ astro.js        time, Kepler, Earth/Moon/Sun, GMST,   │
 │                 Hermite interpolation (pure, tested)  │
 │ view3d.js       three.js scene, cameras, HUD          │
-│ asteroidModel.js procedural rock / comet / OBJ        │
+│ asteroidModel.js shape families, composition, boulders│
+│ pattern.js      pattern study statistics + charts     │
+│ alerts.js       alert settings panel                  │
 │ pathview.js     2D canvas path map                    │
 └───────────────────────────────────────────────────────┘
 ```
@@ -77,16 +84,3 @@ Distances reach ~10⁷ km while objects can be tens of metres wide. The app uses
 - CAD and Horizons times are TDB; the UI shows them as UTC. The ~69 s offset is ignored.
 - The demo dataset is synthetic and is labelled as such everywhere it appears.
 
-## 6. Ask & Show assistant (v1.6)
-```
-Page (src/assistant.js)                 Background process (main/agent.js)           Anthropic API
-  chat panel ── ask(text, tools, system) ──► loop: POST /v1/messages ───────────────►  Claude
-                                            ◄── tool_use(name, input) ◄─────────────
-  run tool with the app's own functions ◄── agent:tool
-  (JPL data, 3D view, path map)  ── result ─► tool_result ─────────────────────────►
-  step chips / answer           ◄── agent:event (thinking, tool, tool_done, answer)
-```
-- 13 tools. Data: list_close_approaches, get_object_details, get_pass_geometry, get_app_state, explain_term. Show: show_object, open_view, set_camera, set_time, set_playback, show_paths, set_list_filter, set_display.
-- The system prompt requires every figure to come from a tool result, names the data source, flags demo data and estimated sizes, and keeps the tone calm about hazards.
-- Key handling: Electron safeStorage (Windows DPAPI), kept only in the background process. Without secure storage the key is held for the session only and never written in plain text.
-- Testing: NEO_AGENT_URL points the loop at a local mock of the Messages API (scripts in the dev workspace). This exercises the headers, tool schemas, the multi-round loop, the tools running in the app and the UI.

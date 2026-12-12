@@ -1,13 +1,33 @@
-// Electron main process: window + IPC bridge to the JPL API client.
-const { app, BrowserWindow, ipcMain, shell, Menu } = require('electron');
+// Electron main process: window, tray, background alerts, and the IPC bridge to the JPL API client.
+const { app, BrowserWindow, ipcMain, shell, Menu, Tray, nativeImage, Notification } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const api = require('./main/api');
 const updater = require('./main/updater');
-const agent = require('./main/agent');
+const alerts = require('./main/alerts');
 
-let win;
+let win = null;
+let tray = null;
+let windowOpenedOnce = false;
+const startHidden = process.argv.includes('--background');
 
-function createWindow() {
+// One copy only: a second launch just brings the existing one forward.
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+app.on('second-instance', () => openWindow());
+app.setAppUserModelId('app.neotracker.desktop'); // needed for Windows notifications
+
+function openWindow(selectDes) {
+  if (win && !win.isDestroyed()) {
+    if (win.isMinimized()) win.restore();
+    win.show(); win.focus();
+    if (selectDes) win.webContents.send('alert:select', selectDes);
+    return;
+  }
+  createWindow({ skipLauncher: windowOpenedOnce, select: selectDes });
+}
+
+function createWindow({ skipLauncher = false, select = null } = {}) {
+  windowOpenedOnce = true;
   win = new BrowserWindow({
     width: 1500,
     height: 920,
@@ -25,7 +45,21 @@ function createWindow() {
       sandbox: true,
     },
   });
-  win.loadFile(path.join(__dirname, 'src', 'index.html'));
+  const query = {};
+  if (skipLauncher) query.skipLauncher = '1';
+  if (select) query.select = select;
+  win.loadFile(path.join(__dirname, 'src', 'index.html'), { query });
+
+  // Closing the window keeps NEO Tracker running in the tray (if enabled); the window itself is freed.
+  win.on('close', () => {
+    if (app.isQuitting || !alerts.config().closeToTray) return;
+    const flag = path.join(app.getPath('userData'), 'tray-hint-shown');
+    if (!fs.existsSync(flag) && Notification.isSupported()) {
+      new Notification({ title: 'NEO Tracker is still running', body: 'It keeps watching for close approaches in the background. Open or quit it from the tray icon.', icon: path.join(__dirname, 'assets', 'icon.png') }).show();
+      try { fs.writeFileSync(flag, '1'); } catch (_) { /* ignore */ }
+    }
+  });
+  win.on('closed', () => { win = null; });
 
   const sendState = () => { if (!win.isDestroyed()) win.webContents.send('win:state', { maximized: win.isMaximized(), focused: win.isFocused() }); };
   for (const ev of ['maximize', 'unmaximize', 'focus', 'blur', 'restore']) win.on(ev, sendState);
@@ -40,7 +74,7 @@ function createWindow() {
     setTimeout(async () => {
       const img = await win.webContents.capturePage();
       require('fs').writeFileSync(process.env.NEO_SCREENSHOT, img.toPNG());
-      app.quit();
+      app.isQuitting = true; app.quit();
     }, Number(process.env.NEO_SCREENSHOT_DELAY || 8000));
   }
 
@@ -52,12 +86,13 @@ function createWindow() {
 }
 
 Menu.setApplicationMenu(Menu.buildFromTemplate([
-  { label: 'File', submenu: [{ role: 'quit' }] },
+  { label: 'File', submenu: [{ label: 'Quit NEO Tracker', accelerator: 'Ctrl+Q', click: () => quitApp() }] },
   { label: 'View', submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
   { label: 'Help', submenu: [
     { label: 'Check for updates…', click: () => { if (win) win.webContents.send('update:open'); updater.check(); } },
     { label: 'All releases', click: () => updater.openReleases() },
     { label: 'About NEO Tracker & developer', click: () => { if (win) win.webContents.send('about:open'); } },
+    { label: 'Alert settings…', click: () => { openWindow(); if (win) win.webContents.send('alerts:open'); } },
     { type: 'separator' },
     { label: 'JPL Close-Approach Data', click: () => shell.openExternal('https://cneos.jpl.nasa.gov/ca/') },
     { label: 'JPL Horizons', click: () => shell.openExternal('https://ssd.jpl.nasa.gov/horizons/') },
@@ -69,6 +104,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('cad:list', (_e, opts) => api.closeApproaches(opts));
   ipcMain.handle('sbdb:lookup', (_e, des) => api.sbdbLookup(des));
+  ipcMain.handle('sbdb:query', (_e, q) => api.sbdbQuery(q));
   ipcMain.handle('horizons:vectors', (_e, req) => api.horizonsVectors(req));
   ipcMain.handle('cache:clear', () => api.clearCache());
 
@@ -80,27 +116,6 @@ app.whenReady().then(() => {
   ipcMain.handle('win:state', (e) => ({ maximized: w(e).isMaximized(), focused: w(e).isFocused() }));
   ipcMain.handle('app:menu', (e, x, y) => Menu.getApplicationMenu().popup({ window: w(e), x: Math.round(x), y: Math.round(y) }));
 
-  // Assistant: tool calls are run by the page (it owns the data functions and 3D controls).
-  const pendingTools = new Map(); let toolSeq = 0;
-  agent.init({
-    send: (evt) => { if (win && !win.isDestroyed()) win.webContents.send('agent:event', evt); },
-    runTool: (name, input) => new Promise((resolve, reject) => {
-      if (!win || win.isDestroyed()) return reject(new Error('Window closed'));
-      const callId = ++toolSeq;
-      const timer = setTimeout(() => { pendingTools.delete(callId); reject(new Error(`Tool ${name} timed out`)); }, 90e3);
-      pendingTools.set(callId, (result) => { clearTimeout(timer); resolve(result); });
-      win.webContents.send('agent:tool', { callId, name, input });
-    }),
-  });
-  ipcMain.handle('agent:tool-result', (_e, { callId, result }) => { const f = pendingTools.get(callId); if (f) { pendingTools.delete(callId); f(result); } });
-  ipcMain.handle('agent:status', () => agent.status());
-  ipcMain.handle('agent:set-key', (_e, key) => agent.setKey(key));
-  ipcMain.handle('agent:clear-key', () => agent.clearKey());
-  ipcMain.handle('agent:set-model', (_e, m) => agent.setModel(m));
-  ipcMain.handle('agent:reset', () => agent.reset());
-  ipcMain.handle('agent:cancel', () => agent.cancel());
-  ipcMain.handle('agent:ask', (_e, { text, tools, system }) => agent.ask(text, { tools, system }));
-
   updater.init((evt) => { if (win && !win.isDestroyed()) win.webContents.send('update:event', evt); });
   ipcMain.handle('update:info', () => updater.info());
   ipcMain.handle('update:check', () => updater.check());
@@ -108,10 +123,60 @@ app.whenReady().then(() => {
   ipcMain.handle('update:install', () => updater.install());
   ipcMain.handle('update:releases', () => updater.openReleases());
 
-  createWindow();
-  // Quiet check a few seconds after start-up (installed and zip builds only).
-  if (app.isPackaged && !process.env.NEO_SCREENSHOT) setTimeout(() => updater.check(), 6000);
-  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+  // Background alerts
+  alerts.init({
+    api,
+    onOpen: (des) => openWindow(des),
+    onChange: () => { refreshTray(); if (win && !win.isDestroyed()) win.webContents.send('alerts:status', alerts.status()); },
+  });
+  ipcMain.handle('alerts:status', () => alerts.status());
+  ipcMain.handle('alerts:set', (_e, partial) => { const r = alerts.setConfig(partial); applyLoginItem(); refreshTray(); return r; });
+  ipcMain.handle('alerts:check', () => alerts.check(true));
+  ipcMain.handle('alerts:test', () => alerts.test());
+
+  createTray();
+  applyLoginItem();
+  if (!startHidden || process.env.NEO_SCREENSHOT) createWindow();
+  // Quiet update check a few seconds after start-up (installed and zip builds only), then twice a day.
+  if (app.isPackaged && !process.env.NEO_SCREENSHOT) { setTimeout(() => updater.check(), 6000); setInterval(() => updater.check(), 12 * 3600e3); }
+  app.on('activate', () => openWindow());
 });
 
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+// With "keep running in the tray" on, closing the last window does not quit.
+app.on('window-all-closed', () => { if (!alerts.config().closeToTray || app.isQuitting) app.quit(); });
+app.on('before-quit', () => { app.isQuitting = true; });
+
+function quitApp() { app.isQuitting = true; app.quit(); }
+
+// ---------------------------------------------------------------- tray
+function createTray() {
+  const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: 16, height: 16 });
+  tray = new Tray(img);
+  tray.on('click', () => openWindow());
+  refreshTray();
+}
+
+function refreshTray() {
+  if (!tray) return;
+  const st = alerts.status(); const c = st.config;
+  const next = st.watching[0];
+  const inTxt = next ? (() => { const h = (next.jd - (Date.now() / 864e5 + 2440587.5)) * 24; return h < 1 ? 'within the hour' : h < 36 ? `in ${Math.round(h)} h` : `in ${Math.round(h / 24)} days`; })() : '';
+  tray.setToolTip(`NEO Tracker${c.enabled ? ` · watching ${st.watching.length} pass${st.watching.length === 1 ? '' : 'es'} within ${c.thresholdLD} LD` : ' · alerts off'}`);
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open NEO Tracker', click: () => openWindow() },
+    { label: next ? `Next: ${next.name} · ${next.distLD.toFixed(2)} LD · ${inTxt}` : `No passes within ${c.thresholdLD} LD`, enabled: !!next, click: () => next && openWindow(next.des) },
+    { type: 'separator' },
+    { label: 'Alerts on', type: 'checkbox', checked: c.enabled, click: (m) => { alerts.setConfig({ enabled: m.checked }); refreshTray(); } },
+    { label: 'Check JPL now', enabled: c.enabled, click: () => alerts.check(true) },
+    { label: 'Keep running when the window is closed', type: 'checkbox', checked: c.closeToTray, click: (m) => { alerts.setConfig({ closeToTray: m.checked }); refreshTray(); } },
+    { label: 'Start with Windows', type: 'checkbox', checked: c.startWithWindows, enabled: app.isPackaged, click: (m) => { alerts.setConfig({ startWithWindows: m.checked }); applyLoginItem(); refreshTray(); } },
+    { type: 'separator' },
+    { label: 'Quit NEO Tracker', click: () => quitApp() },
+  ]));
+}
+
+// Start with Windows: launches into the tray (no window) so alerts keep working after a reboot.
+function applyLoginItem() {
+  if (!app.isPackaged) return;
+  app.setLoginItemSettings({ openAtLogin: !!alerts.config().startWithWindows, args: ['--background'] });
+}

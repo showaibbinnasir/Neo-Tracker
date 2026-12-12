@@ -6,7 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
   EARTH_R, MOON_R, LD_KM, OBLIQUITY, DAY_S, gmst, moonGeo, sunDirection, sampleAt, vlen, vnorm, rng,
 } from './astro.js';
-import { buildRock, buildCometParts, meshFromObj, parseExtent } from './asteroidModel.js';
+import { buildAsteroid, buildCometParts, meshFromObj, parseExtent } from './asteroidModel.js';
 import { Earth } from './earth.js';
 import { PostFX, LensFlare } from './postfx.js';
 import { PRESETS, ORDER, loadChoice, saveChoice, detectLevel, FpsWatch } from './graphics.js';
@@ -137,6 +137,8 @@ export class View3D {
   _buildObjectScene() {
     this.objScene = new THREE.Scene();
     this.objSun = new THREE.DirectionalLight(0xffffff, 3.0);
+    this.objSun.castShadow = true;
+    this.objSun.shadow.mapSize.set(2048, 2048);
     this.objScene.add(this.objSun, this.objSun.target);
     this.objScene.add(new THREE.AmbientLight(0x404a60, 0.35));
     this.earthshine = new THREE.DirectionalLight(0x6688cc, 0.15);
@@ -188,11 +190,18 @@ export class View3D {
     this.axes = parseExtent(phys.extent && phys.extent.value);
     const rp = phys.rot_per && Number(phys.rot_per.value);
     const r = rng(ap.des + 'spin');
-    this.rotPeriodH = rp && isFinite(rp) ? rp : 3 + r() * 9;
+    this.rotKnown = !!(rp && isFinite(rp));
+    this.rotPeriodH = this.rotKnown ? rp : 3 + r() * 9;
     this.spinAxis = new THREE.Vector3(r() - 0.5, r() - 0.5, 1.5 + r()).normalize();
+    this.spinAlign = new THREE.Quaternion().setFromUnitVectors(Z_UP, this.spinAxis); // body Z = spin axis
     this.isComet = ap.isComet || (details && details.kind && details.kind.startsWith('c'));
-    this.shapeSource = 'procedural';
-    this._setModel(buildRock(ap.des, { axes: this.axes, comet: this.isComet }));
+    const albedo = phys.albedo && Number(phys.albedo.value);
+    this.modelInfo = {
+      axes: this.axes, comet: this.isComet, diameterM: dKm * 1000, rotH: this.rotPeriodH, rotKnown: this.rotKnown,
+      specType: (phys.spec_B && phys.spec_B.value) || (phys.spec_T && phys.spec_T.value) || null,
+      albedo: isFinite(albedo) ? albedo : null,
+    };
+    this._setModel(buildAsteroid(ap.des, this.modelInfo));
     this.setCometEffects(this.isComet);
 
     this._buildPath(traj);
@@ -204,23 +213,38 @@ export class View3D {
     this._emit();
   }
 
-  _setModel(mesh) {
-    while (this.spin.children.length) { const c = this.spin.children.pop(); c.geometry && c.geometry.dispose(); }
-    this.spin.add(mesh);
+  _setModel(obj) {
+    while (this.spin.children.length) {
+      const c = this.spin.children.pop();
+      c.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    }
+    obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    this.spin.add(obj);
     this.objRoot.scale.setScalar(this.radiusKm);
+    this.shapeSource = (obj.userData && obj.userData.label) || 'procedural';
+    this.shapeWhy = (obj.userData && obj.userData.why) || '';
+    this._fitShadow();
+  }
+
+  // Self-shadowing: the Sun light's shadow box is fitted around the object (object scene is in km).
+  _fitShadow() {
+    const L = this.objSun, r = this.radiusKm || 0.05, sc = L.shadow.camera;
+    sc.left = -r * 2.6; sc.right = r * 2.6; sc.top = r * 2.6; sc.bottom = -r * 2.6;
+    sc.near = r * 0.5; sc.far = r * 12; sc.updateProjectionMatrix();
+    L.shadow.normalBias = r * 0.012; L.shadow.bias = -0.0004;
   }
 
   loadObj(text, name) {
     const mesh = meshFromObj(text);
     this._setModel(mesh);
     this.shapeSource = `shape model: ${name}`;
+    this.shapeWhy = 'Loaded from your .obj shape model file.';
     this._emit();
   }
 
   resetShape() {
     if (!this.enc) return;
-    this._setModel(buildRock(this.enc.ap.des, { axes: this.axes, comet: this.isComet }));
-    this.shapeSource = 'procedural';
+    this._setModel(buildAsteroid(this.enc.ap.des, this.modelInfo));
     this._emit();
   }
 
@@ -288,7 +312,7 @@ export class View3D {
     return {
       ready: true, jd: this.jd, window: this.window, caJd: this.caJd, playing: this.playing, speed: this.speed, mode: this.mode,
       pos: s.p, vel: s.v, dist, alt: dist - EARTH_R, speedKms: vlen(s.v), moonDist: vlen(sub3(s.p, moonGeo(this.jd))),
-      radiusKm: this.radiusKm, shapeSource: this.shapeSource, cometOn: this.cometOn, trackEarth: this.trackEarth,
+      radiusKm: this.radiusKm, shapeSource: this.shapeSource, shapeWhy: this.shapeWhy, cometOn: this.cometOn, trackEarth: this.trackEarth,
       rotPeriodH: this.rotPeriodH, axes: this.axes,
       gfxChoice: this.gfxChoice, gfxLevel: this.graphicsLevel(), fps: this.fpsWatch.fps,
     };
@@ -351,7 +375,7 @@ export class View3D {
     this.sunDir = sd;
     this.earth.update(gmst(jd), sd, jd);
     this.sun.position.copy(sd).multiplyScalar(1e6);
-    this.objSun.position.copy(sd);
+    this.objSun.position.copy(sd).multiplyScalar((this.radiusKm || 0.05) * 6);
     this.earthshine.position.copy(this.objPos).negate().normalize();
     this.sunSprite.position.copy(sd).multiplyScalar(900);
 
@@ -359,7 +383,7 @@ export class View3D {
 
     // Spin about a fixed axis.
     const ang = ((jd * 24) / this.rotPeriodH) * Math.PI * 2;
-    this.spin.quaternion.setFromAxisAngle(this.spinAxis, ang % (Math.PI * 2));
+    this.spin.quaternion.setFromAxisAngle(this.spinAxis, ang % (Math.PI * 2)).multiply(this.spinAlign);
     if (this.comet) {
       const tail = this.comet.getObjectByName('tail');
       tail.quaternion.setFromUnitVectors(Z_UP, sd.clone().negate());
@@ -473,6 +497,10 @@ export class View3D {
     r.setPixelRatio(this.pixelRatio);
     this.earth.setQuality(p.tex, Math.min(p.aniso, r.capabilities.getMaxAnisotropy()));
     this.flare.enabled = p.flare;
+    if (r.shadowMap.enabled !== p.post) {
+      r.shadowMap.enabled = p.post; r.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.objScene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+    }
     if (p.post) {
       if (!this.post) this.post = new PostFX(r, (rr) => this._drawStack(rr));
       this.post.configure({ bloom: p.bloom, bloomStrength: p.bloomStrength, grade: p.grade, samples: p.samples });

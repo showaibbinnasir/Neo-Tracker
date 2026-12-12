@@ -27,8 +27,9 @@ const FEATURES = [
   ['📋', 'Data', 'Every asteroid and comet passing near Earth, with time, distance, speed, size, orbit and sky position.'],
   ['🪐', '3D View', 'The pass at true scale: Earth, Moon and Sun lighting, with Earth, Chase and Cockpit cameras and a timeline.'],
   ['🗺️', 'Path Map', 'The paths of all loaded objects around Earth from the top, side or front.'],
+  ['📊', 'Pattern Study', 'Tests a year of close passes against chance: Moon phase, month, distance, size, warning time and orbit type.'],
+  ['🔔', 'Alerts', 'Windows notifications for new close passes, revisions and 24 h / 1 h reminders. Keeps watching from the tray.'],
   ['📐', 'Units', 'Every unit, short form, constant and formula the app uses, worked through for the selected object.'],
-  ['🤖', 'Ask & Show', 'Ask questions in plain English; the assistant answers from live JPL data and drives the 3D view and path map for you.'],
   ['🔄', 'Always current', 'Live NASA/JPL data, cached for offline use, with in-app updates from GitHub Releases.'],
   ['💡', 'Hover to learn', 'Point at any dotted term (LD, au, PHA…) to see what it means.'],
 ];
@@ -38,6 +39,7 @@ const CREDITS = [
     ['NASA / JPL Center for Near-Earth Object Studies (CNEOS)', 'Close-approach list, distances, speeds and uncertainties.', 'https://cneos.jpl.nasa.gov/'],
     ['JPL SBDB Close-Approach Data API (CAD)', 'The list in the sidebar.', 'https://ssd-api.jpl.nasa.gov/doc/cad.html'],
     ['JPL Small-Body Database API (SBDB)', 'Orbits and physical data for each object.', 'https://ssd-api.jpl.nasa.gov/doc/sbdb.html'],
+    ['JPL SBDB Query API', 'Orbits of many objects at once and population counts (Pattern Study).', 'https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html'],
     ['JPL Horizons API', 'Position and velocity vectors for each pass (3D view and path map).', 'https://ssd-api.jpl.nasa.gov/doc/horizons.html'],
     ['GitHub Releases API', 'Checks for app updates.', 'https://docs.github.com/en/rest/releases'],
   ]],
@@ -46,9 +48,6 @@ const CREDITS = [
     ['Paul Schlyter: "How to compute planetary positions"', 'The Moon\'s position, with its main perturbations.', 'https://stjarnhimlen.se/comp/ppcomp.html'],
     ['Asteroid size–brightness relation, D = 1329/√p × 10^(−H/5)', 'Size estimates when no diameter is measured (Fowler & Chillemi 1992; Pravec & Harris 2007).', ''],
     ['IAU sidereal-time and obliquity conventions (J2000)', 'Earth\'s rotation and axial tilt in the 3D view.', ''],
-  ]],
-  ['AI', [
-    ['Anthropic Claude API', 'Powers the Ask & Show assistant (your own API key; tool use grounded in the NASA/JPL data above).', 'https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview'],
   ]],
   ['Software', [
     ['Electron', 'Desktop app framework (MIT licence).', 'https://www.electronjs.org/'],

@@ -7,13 +7,13 @@ A Windows desktop app that shows asteroids and comets passing close to Earth. It
   - **Earth** camera: orbit around Earth.
   - **Chase** camera: follows the object. Drag to look around it, scroll to zoom from its surface out to Earth.
   - **Cockpit** camera: sit on the object. Drag to look around, scroll to zoom the lens. "Look at Earth" locks the view back onto Earth.
-  - Shape: a procedural rock that is unique to each object. It is scaled to the real diameter, uses JPL's axis ratios when they exist, and spins at the listed rotation period. If you have a real shape model (.obj, e.g. from [DAMIT](https://astro.troja.mff.cuni.cz/projects/damit/) or NASA PDS), you can load it instead. The comet coma and tail can be switched on for any object.
+  - Shape: chosen by physics from what JPL knows: rubble pile, spinning top, contact binary, monolith (fast spinners) or elongated, with boulders and self-shadowing. Colour follows the spectral type or albedo (C, S, X/M, E, V). It is scaled to the real diameter, uses JPL's axis ratios when they exist, and spins at the listed rotation period. Hover the Model row for the reason. If you have a real shape model (.obj, e.g. from [DAMIT](https://astro.troja.mff.cuni.cz/projects/damit/) or NASA PDS), you can load it instead. The comet coma and tail can be switched on for any object.
 - **Path Map**: shows the paths of all loaded objects around Earth from the top, side or front. It includes distance rings, the Moon's orbit and closest-approach markers.
-
+- **Pattern Study**: tests a year (or 6 months / 2 years) of close passes against chance: Moon phase, month, distance, size, warning time, orbit type and tilt, and speed. Each result is labelled Real physics, How we look (telescope bias) or No pattern. Works offline from a built-in JPL snapshot.
+- **Alerts and background running**: the bell button sets up Windows notifications for new passes within your distance, JPL revisions, and reminders 24 h and 1 h before. Closing the window keeps the app in the system tray, still checking JPL; it can also start with Windows.
 - **Units**: every abbreviation and unit, the constants used, and every formula the app calculates with. It ends with a worked example that uses the selected object's real numbers.
 - When you switch objects in 3D, a rotating-Moon loader shows each step: fetching the orbit, fetching the trajectory, then building the model.
 
-- **Ask & Show assistant** (Ctrl+K): ask questions in plain English. Answers come from live JPL data, and the assistant can drive the 3D view and path map. Needs your own Anthropic API key (⚙ in the panel), which is stored encrypted.
 - **Sci-fi HUD interface**: tactical-display styling throughout, with a live status bar along the bottom.
 - **Launch screen**: a starry sky with shooting stars. The arrow (or Enter) opens the app.
 - **Hover to learn**: point at any dotted unit or short form to see its full form and meaning.

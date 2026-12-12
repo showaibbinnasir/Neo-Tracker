@@ -47,6 +47,9 @@ export const TERMS = {
   'el:w': ['ω — Argument of perihelion', 'Angle from that crossing to the point nearest the Sun.'],
   'el:ma': ['M — Mean anomaly', 'Position along the orbit at the epoch, as a steadily growing angle.'],
   'el:tp': ['tp — Time of perihelion', 'When the object is nearest the Sun (JD).'],
+  'χ²': ['Chi-squared test', 'Measures how far the counts are from what chance predicts. The p-value is the chance of a gap this big if there were no real pattern; under 0.05 counts as a real pattern.'],
+  'KS test': ['Kolmogorov–Smirnov test', 'Compares a whole spread of values with a predicted spread. A small p-value means they really differ.'],
+  'new Moon': ['New Moon', 'The Moon is near the Sun in the sky, so nights are dark. At full Moon the sky is bright all night.'],
   'el:per': ['P — Orbital period', 'Time for one orbit, in days.'],
   'el:n': ['n — Mean motion', 'Average angular speed, degrees per day.'],
 };
@@ -56,7 +59,7 @@ const AUTO = ['km/s', 'km/h', 'M km', 'CNEOS', 'Horizons', 'J2000', 'ICRF', 'GMS
   'PHA', 'NEO', 'TDB', 'UTC', 'CAD', 'JPL', 'APO', 'ATE', 'AMO', 'IEO', 'LD', 'au', 'JD', 'RA', 'Dec', 'v∞', '3σ', 'H'];
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const RX = new RegExp(`(?<![\\w\\-/])(${AUTO.map(esc).join('|')})(?![\\w\\-])`, 'g');
-const SKIP = new Set(['SCRIPT', 'STYLE', 'INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'ABBR', 'CANVAS', 'SVG', 'CODE', 'PRE', 'H1', 'BUTTON']);
+const SKIP = new Set(['SCRIPT', 'STYLE', 'INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'ABBR', 'CANVAS', 'SVG', 'svg', 'CODE', 'PRE', 'H1', 'BUTTON']);
 
 export function annotate(root) {
   if (!root) return;
