@@ -33,6 +33,9 @@ using NASA/JPL's public APIs, and shows each pass as:
 | R16 | Background sky from a real star catalogue (Hipparcos/XHIP to mag 8) in the ecliptic J2000 frame, with B–V colours, Milky Way, optional IAU constellation figures and bright-star names; magnitude limit per graphics preset. |
 | R17 | Milky Way image from NASA SVS Deep Star Maps 2020 (Gaia DR2), catalogue stars removed, sized by graphics preset; Galactic centre camera button. |
 | R18 | Top bar fits any window width: secondary actions in one Menu dropdown; tabs fold into a dropdown below 1240 px; window controls never hidden. |
+| R19 | Accuracy tab: compare the app's Moon and Earth formulas, closest-approach search, two-body fallback and Monte Carlo against JPL Horizons/CAD; live or bundled JPL reference data. |
+| R20 | Uncertainty: seeded Monte Carlo (2,000 clones) from SBDB covariance (full precision), mapped to the Modified Target Plane, compared with CAD 3σ; JPL Sentry impact risk. |
+| R21 | Research export: results, methods, BibTeX, raw JPL responses with provenance (URL, fetch time, SHA-256) and a checksum manifest. |
 | R15 | Background running: tray icon and menu, close-to-tray, single instance, optional start with Windows (hidden, `--background`). |
 
 ## 3. Data sources (no API key needed)
@@ -65,6 +68,9 @@ Units inside the app: **km, km/s, Julian Date (TDB)**. Frame: **geocentric eclip
 │ view3d.js       three.js scene, cameras, HUD          │
 │ asteroidModel.js shape families, composition, boulders│
 │ sky.js          real star catalogue, Milky Way, const.│
+│ accuracy.js     checks vs JPL Horizons / CAD          │
+│ uncertainty.js  Monte Carlo from covariance, MTP       │
+│ research.js     research package (main/research.js)   │
 │ pattern.js      pattern study statistics + charts     │
 │ alerts.js       alert settings panel                  │
 │ pathview.js     2D canvas path map                    │

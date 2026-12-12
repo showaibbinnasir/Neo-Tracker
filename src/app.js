@@ -15,6 +15,9 @@ import { initAlerts } from './alerts.js';
 import { annotate } from './glossary.js';
 import { initPatternStudy, onPatternTabShown } from './pattern.js';
 import { initTopbar, syncTabMenu } from './topbar.js';
+import { riskCardHtml, wireRiskCard } from './risk.js';
+import { initAccuracy, onAccuracyTabShown } from './accuracy.js';
+import { exportResearch } from './research.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -65,6 +68,8 @@ async function init() {
   initAlerts({ selectByDes, toast });
   initPatternStudy();
   initTopbar();
+  initAccuracy({ getRows: () => state.rows, getDetails, getTraj });
+  for (const id of ['#btn-export-research', '#acc-export']) $(id).addEventListener('click', () => exportResearch(state.rows, toast));
   setInterval(updateStatusbar, 1000); updateStatusbar();
   if (window.neoApi && window.neoApi.onAboutOpen) window.neoApi.onAboutOpen(() => setTab('about'));
   await refresh(false);
@@ -94,7 +99,7 @@ async function selectByDes(des) {
 
 // ------------------------------------------------------------------ status bar (bottom) & launcher telemetry
 function updateStatusbar() {
-  const TAB_NAMES = { data: 'Data', '3d': '3D View', paths: 'Path Map', units: 'Units', about: 'About', pattern: 'Pattern Study' };
+  const TAB_NAMES = { data: 'Data', '3d': '3D View', paths: 'Path Map', units: 'Units', about: 'About', pattern: 'Pattern Study', accuracy: 'Accuracy' };
   const now = new Date(); const utc = now.toISOString().slice(11, 19);
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
   set('sb-utc', utc); set('lt-utc', utc); set('lt-jd', nowJd().toFixed(5));
@@ -124,12 +129,12 @@ function wireHelpAndKeys() {
   $('#btn-help').addEventListener('click', openHelp);
   help.addEventListener('pointerdown', (e) => { if (e.target === help) closeHelp(); });
   help.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeHelp(); });
-  const TABS = ['data', '3d', 'paths', 'pattern', 'units', 'about'];
+  const TABS = ['data', '3d', 'paths', 'pattern', 'accuracy', 'units', 'about'];
   window.addEventListener('keydown', (e) => {
     if (document.body.classList.contains('launching')) return;
     const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
     if (e.key === 'Escape' && !help.hidden) { closeHelp(); return; }
-    if (e.ctrlKey && /^[1-6]$/.test(e.key)) { e.preventDefault(); setTab(TABS[Number(e.key) - 1]); return; }
+    if (e.ctrlKey && /^[1-7]$/.test(e.key)) { e.preventDefault(); setTab(TABS[Number(e.key) - 1]); return; }
     if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#f-search').focus(); $('#f-search').select(); return; }
     if (e.key === 'F5') { e.preventDefault(); refresh(true); return; }
     if (typing) return;
@@ -167,6 +172,7 @@ function setTab(tab) {
   if (tab === 'paths') syncPaths();
   if (tab === 'units') renderUnitsTab();
   if (tab === 'pattern') onPatternTabShown();
+  if (tab === 'accuracy') onAccuracyTabShown();
   if (tab === 'about' && !$('#about-tab').childElementCount) renderAbout($('#about-tab'));
 }
 
@@ -411,7 +417,9 @@ function renderDetails() {
       <div class="card"><h3>Position at closest approach</h3>${pos}</div>
       <div class="card"><h3>Orbit (JPL SBDB)</h3>${orbit}</div>
       <div class="card"><h3>Physical data</h3>${physRows ? `<div class="kv">${physRows}</div>` : '<div class="note">JPL lists no physical parameters for this object. The 3D view uses a procedural shape sized from H.</div>'}</div>
+      ${riskCardHtml(ap)}
     </div>`;
+  wireRiskCard(ap, getDetails, getTraj);
   $('#go-3d').addEventListener('click', () => setTab('3d'));
   $('#go-path').addEventListener('click', () => setTab('paths'));
 }

@@ -1,5 +1,6 @@
 // Electron main process: window, tray, background alerts, and the IPC bridge to the JPL API client.
-const { app, BrowserWindow, ipcMain, shell, Menu, Tray, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Menu, Tray, nativeImage, Notification, dialog } = require('electron');
+const research = require('./main/research');
 const path = require('path');
 const fs = require('fs');
 const api = require('./main/api');
@@ -105,6 +106,17 @@ app.whenReady().then(() => {
   ipcMain.handle('cad:list', (_e, opts) => api.closeApproaches(opts));
   ipcMain.handle('sbdb:lookup', (_e, des) => api.sbdbLookup(des));
   ipcMain.handle('sbdb:query', (_e, q) => api.sbdbQuery(q));
+  ipcMain.handle('sentry:lookup', (_e, des) => api.sentry(des));
+  ipcMain.handle('research:export', async (e, payload) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const pick = await dialog.showOpenDialog(win, { title: 'Choose a folder for the research package', properties: ['openDirectory', 'createDirectory'], defaultPath: app.getPath('documents') });
+    if (pick.canceled || !pick.filePaths[0]) return { ok: false, canceled: true };
+    try {
+      const r = research.writePackage(pick.filePaths[0], { files: payload.files, appVersion: app.getVersion() }, api);
+      shell.showItemInFolder(path.join(r.dir, 'README.md'));
+      return { ok: true, ...r };
+    } catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
   ipcMain.handle('horizons:vectors', (_e, req) => api.horizonsVectors(req));
   ipcMain.handle('cache:clear', () => api.clearCache());
 

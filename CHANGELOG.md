@@ -2,6 +2,26 @@
 
 Each release's notes are taken from its section below, shown on the GitHub Release page and inside the app's update panel.
 
+## v2.0.0: research tools
+- **New Accuracy tab.** Checks every number the app calculates itself against NASA/JPL, live or from built-in JPL reference data:
+  - Moon formula vs JPL Horizons: typically about 270 km off, at most about 550 km (3 arcminutes).
+  - Earth orbit formula vs Horizons: up to about 15,500 km (21″ in the Sun's direction).
+  - Closest-approach search vs JPL's close-approach database: within 0.02 s and 2 m for 2024 MK.
+  - Two-body fallback: shows why it is pinned to JPL's distance and time.
+  - Monte Carlo spread vs JPL's own 3σ range.
+- **Uncertainty & impact risk** card for every real object in the Data tab:
+  - JPL Sentry status (impact probability, Palermo and Torino scales, or "not on the risk list").
+  - A seeded 2,000-orbit **Monte Carlo** from JPL's orbit covariance, drawn on the **Modified Target Plane**. It reports the miss-distance range, timing spread, clones hitting Earth and Earth's capture radius, and checks itself against JPL's 3σ range. For 2024 MK it gives −874 m to +933 m against JPL's ±927 m.
+- **Export research package** (Menu, or the Accuracy tab) writes one folder with:
+  - the close-approach list, Pattern Study, Accuracy and Monte Carlo results;
+  - an auto-written methods section with this session's numbers, and a BibTeX file of sources;
+  - every JPL response used, with its URL, fetch time and SHA-256, plus a checksum manifest.
+- **More accurate maths:**
+  - Orbit elements are now requested at full precision. JPL rounds them to about 3 significant digits by default.
+  - The two-body fallback now starts from the JPL element set dated nearest the pass, which is about 26 times closer for 2024 MK (122,671 km against 3.2 million km).
+  - Earth's centre now accounts for the Moon's pull on Earth, instead of using the Earth–Moon barycentre.
+- Ctrl+1…7 covers the new tab. 40 automated tests, including checks against real JPL data.
+
 ## v1.9.0
 - **The real Milky Way, including the galactic core.** The sky now uses NASA's Deep Star Maps 2020, plotted from 1.7 billion stars measured by ESA's Gaia mission. You can see the bright bulge around the centre of our galaxy in Sagittarius, the dark dust lanes, the star clouds, and the Large and Small Magellanic Clouds.
   - The 41,411 catalogue stars the app draws itself were removed from the image, so no star appears twice, and the image lines up with them exactly.

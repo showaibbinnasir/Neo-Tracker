@@ -142,6 +142,14 @@ export function earthHelio(jd) {
 }
 
 // Unit vector from Earth toward the Sun (geocentric ecliptic).
+// Earth's centre (not the Earth-Moon barycentre): EMB minus the Moon's offset scaled by the mass ratio
+// (Earth/Moon = 81.30057, so the barycentre sits 1/82.30057 of the way to the Moon).
+export const EMB_MOON_FRACTION = 1 / 82.30057;
+export function earthCentreHelio(jd) {
+  const emb = earthHelio(jd), m = moonGeo(jd);
+  return { p: vsub(emb.p, vscale(m, EMB_MOON_FRACTION)), v: emb.v };
+}
+
 export function sunDirection(jd) { return vnorm(vscale(earthHelio(jd).p, -1)); }
 
 // Moon geocentric position (km), low precision (~0.3°), after P. Schlyter.

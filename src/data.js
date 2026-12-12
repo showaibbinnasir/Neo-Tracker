@@ -1,7 +1,7 @@
 // Data layer for the renderer: talks to window.neoApi (Electron preload), normalises records,
 // builds trajectories (Horizons -> Kepler fallback -> straight-line estimate), and makes demo data.
 import {
-  AU_KM, LD_KM, DAY_S, GM_SUN, nowJd, fmtUtc, stateFromElements, earthHelio, vsub, vadd, vscale, vlen, vnorm,
+  AU_KM, LD_KM, DAY_S, GM_SUN, nowJd, fmtUtc, stateFromElements, earthHelio, earthCentreHelio, vsub, vadd, vscale, vlen, vnorm,
   vcross, findClosest, rng,
 } from './astro.js';
 
@@ -75,7 +75,7 @@ export async function loadTrajectory(ap, details) {
   const why = res.ok ? 'no samples' : res.error;
   if (details && details.orbit && details.orbit.elements && details.orbit.elements.e != null) {
     try {
-      return finish(keplerTrajectory(ap, { ...details.orbit.elements, epoch: details.orbit.epoch }, startJd, stopJd), 'kepler',
+      return finish(keplerTrajectory(ap, nearestElements(details, ap.jd), startJd, stopJd), 'kepler',
         `Approximate: two-body orbit from SBDB elements, anchored to CAD distance (Horizons: ${why})`);
     } catch (_) { /* fall through */ }
   }
@@ -87,12 +87,24 @@ function finish(samples, source, note) {
   return { samples, source, note, ca };
 }
 
+// Two-body motion drifts fast across a close encounter, so start from whichever JPL element set is dated
+// nearer the pass: the standard-epoch elements or the solution-epoch elements that come with the covariance.
+export function nearestElements(details, jd) {
+  const std = { ...details.orbit.elements, epoch: details.orbit.epoch };
+  const c = details.covariance;
+  if (c && c.elements && isFinite(c.epoch) && Math.abs(c.epoch - jd) < Math.abs(details.orbit.epoch - jd)) {
+    const el = c.elements;
+    if ([el.e, el.q, el.tp, el.om, el.w, el.i].every(isFinite)) return { e: el.e, q: el.q, tp: el.tp, om: el.om, w: el.w, i: el.i };
+  }
+  return std;
+}
+
 // ---- trajectory builders ---------------------------------------------------
 export function keplerTrajectory(ap, el, startJd, stopJd, stepDays = 1 / 72) {
   const samples = [];
   for (let jd = startJd; jd <= stopJd + 1e-9; jd += stepDays) {
     const a = stateFromElements(el, jd);
-    const e = earthHelio(jd);
+    const e = earthCentreHelio(jd);
     samples.push({ jd, p: vsub(a.p, e.p), v: vsub(a.v, e.v) });
   }
   // Anchor: shift so the CA point sits at CAD's nominal distance, in the model's own direction.

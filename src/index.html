@@ -41,6 +41,7 @@
       <button data-tab="3d">3D View</button>
       <button data-tab="paths">Path Map</button>
       <button data-tab="pattern">Pattern Study</button>
+      <button data-tab="accuracy">Accuracy</button>
       <button data-tab="units">Units</button>
       <button data-tab="about">About</button>
     </nav>
@@ -51,6 +52,7 @@
         <div class="tbm-row"><span class="k">Data</span><span id="status-pill" class="pill">—</span></div>
         <button id="btn-refresh" class="tbm-item" role="menuitem" title="Fetch fresh data from NASA/JPL"><b>⟳</b> Refresh data <kbd>F5</kbd></button>
         <button id="btn-version" class="tbm-item ver" role="menuitem" title="Check for updates">v…</button>
+        <button id="btn-export-research" class="tbm-item" role="menuitem" title="Save results, methods, references and the JPL data behind them"><b>⇩</b> Export research package…</button>
         <button id="btn-help" class="tbm-item help" role="menuitem" title="Help &amp; keyboard shortcuts (?)"><b>?</b> Help &amp; shortcuts <kbd>?</kbd></button>
       </div>
     </div>
@@ -220,6 +222,23 @@
         </div>
       </section>
 
+      <!-- ACCURACY -->
+      <section id="tab-accuracy" class="tab">
+        <div class="pattern">
+          <div class="ps-head">
+            <div class="ps-title"><h2>Accuracy check</h2><p class="muted">Every number the app calculates itself, checked against NASA/JPL: the Moon and Earth formulas, the closest-approach search, the two-body fallback and the orbit-uncertainty Monte Carlo.</p></div>
+            <div class="filters ps-controls">
+              <label>Data <select id="acc-source"><option value="live" selected>Live from JPL</option><option value="reference">Built-in JPL reference</option></select></label>
+              <button class="btn" id="acc-run">Run again</button>
+              <button class="btn" id="acc-export">⇩ Export research package</button>
+              <span class="muted" id="acc-status"></span>
+            </div>
+            <div class="ps-summary" id="acc-source-note"></div>
+          </div>
+          <div id="acc-results" class="ps-grid"></div>
+        </div>
+      </section>
+
       <!-- ABOUT -->
       <section id="tab-about" class="tab">
         <div id="about-tab" class="units about-tab"></div>
@@ -249,7 +268,7 @@
       <h2>Getting around</h2>
       <div class="help-grid">
         <div><h4>Everywhere</h4>
-          <p><kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>6</kbd> switch tabs</p>
+          <p><kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>7</kbd> switch tabs</p>
           <p><kbd>↑</kbd> <kbd>↓</kbd> previous / next object</p>
           <p><kbd>Ctrl</kbd>+<kbd>F</kbd> search the list</p>
           <p><kbd>F5</kbd> refresh data · <kbd>?</kbd> this help</p>

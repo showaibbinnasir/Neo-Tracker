@@ -260,6 +260,7 @@ function render(R, meta) {
 
 // ---- tab wiring ---------------------------------------------------------------------------------
 let running = false;
+export let lastPattern = null; // { R, meta, params, ranAt } for the research export
 export async function runPatternStudy(force) {
   if (running) return; running = true;
   const windowDays = +$('#ps-window').value, maxLD = +$('#ps-dist').value, src = $('#ps-source').value;
@@ -279,6 +280,7 @@ export async function runPatternStudy(force) {
     status('Running tests…');
     const R = analyze({ ...d, maxLD: d.origin === 'snapshot' ? Math.min(maxLD, 1) : maxLD });
     render(R, meta);
+    lastPattern = { R, meta, params: { windowDays, maxLD, source: src }, ranAt: new Date().toISOString(), origin: d.origin };
     status(`Done · ${new Date().toLocaleTimeString()}`);
   } catch (e) { status(`Failed: ${e.message}`); } finally { running = false; $('#ps-run').disabled = false; }
 }

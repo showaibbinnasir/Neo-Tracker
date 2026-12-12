@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('neoApi', {
   closeApproaches: (opts) => ipcRenderer.invoke('cad:list', opts),
   sbdbLookup: (des) => ipcRenderer.invoke('sbdb:lookup', des),
   sbdbQuery: (q) => ipcRenderer.invoke('sbdb:query', q),
+  sentry: (des) => ipcRenderer.invoke('sentry:lookup', des),
+  exportResearch: (payload) => ipcRenderer.invoke('research:export', payload),
   horizonsVectors: (req) => ipcRenderer.invoke('horizons:vectors', req),
   clearCache: () => ipcRenderer.invoke('cache:clear'),
   win: {

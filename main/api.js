@@ -12,9 +12,10 @@ const CAD_URL = 'https://ssd-api.jpl.nasa.gov/cad.api';
 const SBDB_URL = 'https://ssd-api.jpl.nasa.gov/sbdb.api';
 const HORIZONS_URL = 'https://ssd.jpl.nasa.gov/api/horizons.api';
 const SBDB_QUERY_URL = 'https://ssd-api.jpl.nasa.gov/sbdb_query.api';
+const SENTRY_URL = 'https://ssd-api.jpl.nasa.gov/sentry.api';
 
 const HOUR = 3600e3;
-const TTL = { cad: 3 * HOUR, sbdb: 7 * 24 * HOUR, horizons: 7 * 24 * HOUR, sbdbq: 7 * 24 * HOUR };
+const TTL = { cad: 3 * HOUR, sbdb: 7 * 24 * HOUR, horizons: 7 * 24 * HOUR, sbdbq: 7 * 24 * HOUR, sentry: 24 * HOUR };
 
 let cacheDir = null;
 
@@ -58,16 +59,28 @@ async function httpJson(url) {
   } finally { clearTimeout(t); }
 }
 
+// Provenance: every JPL request this session (URL, when the data was fetched, where it came from, and a
+// SHA-256 of the data), so a research export can say exactly which data produced which result.
+const provenance = new Map();
+function note(kind, key, r) {
+  if (!r.ok) return r;
+  const sha256 = crypto.createHash('sha256').update(JSON.stringify(r.data)).digest('hex');
+  provenance.set(key, { kind, url: key, origin: r.origin, fetchedAt: new Date(r.savedAt).toISOString(), sha256 });
+  return r;
+}
+function provenanceLog() { return [...provenance.values()]; }
+function cachedData(url) { const p = provenance.get(url); if (!p) return null; const c = readCache(p.kind, url); return c ? c.data : null; }
+
 // Wraps a fetch with cache: fresh cache -> return; else fetch; on failure -> stale cache if any.
 async function cached(kind, key, fetcher, force = false) {
   const c = readCache(kind, key);
-  if (!force && c && Date.now() - c.savedAt < TTL[kind]) return { ok: true, origin: 'cache', savedAt: c.savedAt, data: c.data };
+  if (!force && c && Date.now() - c.savedAt < TTL[kind]) return note(kind, key, { ok: true, origin: 'cache', savedAt: c.savedAt, data: c.data });
   try {
     const data = await fetcher();
     writeCache(kind, key, data);
-    return { ok: true, origin: 'live', savedAt: Date.now(), data };
+    return note(kind, key, { ok: true, origin: 'live', savedAt: Date.now(), data });
   } catch (err) {
-    if (c) return { ok: true, origin: 'stale-cache', savedAt: c.savedAt, data: c.data, warning: String(err.message || err) };
+    if (c) return note(kind, key, { ok: true, origin: 'stale-cache', savedAt: c.savedAt, data: c.data, warning: String(err.message || err) });
     return { ok: false, error: String(err.message || err) };
   }
 }
@@ -106,7 +119,8 @@ function closeApproaches(opts = {}) {
 
 // ---- Object details (SBDB) -------------------------------------------------
 function sbdbLookup(des) {
-  const url = `${SBDB_URL}?${new URLSearchParams({ sstr: des, 'phys-par': '1' })}`;
+  // full-prec: without it SBDB rounds elements to ~3 significant digits. cov=vec: full-precision covariance.
+  const url = `${SBDB_URL}?${new URLSearchParams({ sstr: des, 'phys-par': '1', 'full-prec': 'true', cov: 'vec' })}`;
   return cached('sbdb', url, async () => {
     const j = await httpJson(url);
     if (j.list) throw new Error(`Ambiguous designation "${des}"`);
@@ -127,7 +141,34 @@ function sbdbLookup(des) {
         elementList: (orbit.elements || []).map((e) => ({ name: e.name, label: e.label, title: e.title, value: e.value, units: e.units, sigma: e.sigma })),
       },
       phys,
+      covariance: parseCovariance(orbit.covariance),
     };
+  });
+}
+
+// SBDB covariance, vector form: upper triangle, column-major: (1:1),(1:2),(2:2),(1:3),... Units au, deg, d.
+function parseCovariance(c) {
+  if (!c || !c.labels || !c.data) return null;
+  const n = c.labels.length, M = Array.from({ length: n }, () => new Array(n).fill(0));
+  let k = 0;
+  for (let j = 0; j < n; j++) for (let i = 0; i <= j; i++) { const v = Number(c.data[k++]); M[i][j] = v; M[j][i] = v; }
+  let elements = null;
+  if (c.elements) {
+    elements = {};
+    if (Array.isArray(c.elements)) for (const e of c.elements) elements[e.name] = Number(e.value);
+    else for (const [kk, v] of Object.entries(c.elements)) elements[kk] = Number(v && v.value != null ? v.value : v);
+  }
+  return { epoch: Number(c.epoch), labels: c.labels.slice(), matrix: M, elements };
+}
+
+// ---- Impact monitoring (Sentry) -----------------------------------------------
+function sentry(des) {
+  const url = `${SENTRY_URL}?${new URLSearchParams({ des: String(des) })}`;
+  return cached('sentry', url, async () => {
+    const j = await httpJson(url);
+    if (j.error) return { listed: false, removed: j.removed || null, message: j.error };
+    const vi = (j.data || []).map((d) => ({ date: d.date, ip: Number(d.ip), ps: Number(d.ps), ts: d.ts != null ? Number(d.ts) : null, energy: Number(d.energy) }));
+    return { listed: true, summary: j.summary, impactors: vi };
   });
 }
 
@@ -183,14 +224,16 @@ function parseVectors(text) {
   return out;
 }
 
+// req.command / req.center: raw Horizons body and centre codes (e.g. '301' Moon, '399' Earth, '500@10' Sun)
+// for the accuracy checks; otherwise req.des is a small body seen from Earth's centre.
 function horizonsVectors(req) {
   const params = {
     format: 'json',
-    COMMAND: horizonsCommand(req.des, req.kind),
+    COMMAND: req.command ? `'${String(req.command).replace(/'/g, '')}'` : horizonsCommand(req.des, req.kind),
     OBJ_DATA: "'NO'",
     MAKE_EPHEM: "'YES'",
     EPHEM_TYPE: "'VECTORS'",
-    CENTER: "'500@399'",
+    CENTER: `'${String(req.center || '500@399').replace(/'/g, '')}'`,
     REF_PLANE: "'ECLIPTIC'",
     REF_SYSTEM: "'ICRF'",
     START_TIME: `'${jdToCal(req.startJd)}'`,
@@ -209,4 +252,4 @@ function horizonsVectors(req) {
   });
 }
 
-module.exports = { init, closeApproaches, sbdbLookup, sbdbQuery, horizonsVectors, clearCache, _test: { parseVectors, horizonsCommand, jdToCal } };
+module.exports = { init, closeApproaches, sbdbLookup, sbdbQuery, horizonsVectors, sentry, clearCache, provenanceLog, cachedData, _test: { parseVectors, horizonsCommand, jdToCal, parseCovariance } };
