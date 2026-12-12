@@ -2,6 +2,14 @@
 
 Each release's notes are taken from its section below, shown on the GitHub Release page and inside the app's update panel.
 
+## v1.8.0
+- **The real night sky.** The random star field is replaced by a real star catalogue: 41,411 stars from ESA's Hipparcos mission (XHIP compilation) down to magnitude 8, each at its true position with its true brightness and colour (blue-white hot stars, orange cool ones).
+  - The **Milky Way** is drawn from a real outline catalogue, brightest toward Sagittarius, where the centre of our galaxy lies.
+  - Everything is set in the same frame as Earth, the Moon and the asteroids, so the stars behind an asteroid in Chase or Cockpit view are the stars it would really pass in front of.
+  - New 3D View options: **Constellations** (the 88 IAU constellation figures and names) and **Star names** (the brightest named stars, such as Sirius, Betelgeuse and Vega). Both are remembered.
+  - Graphics presets set how faint the stars go: Low to magnitude 6 (about what the eye sees from a dark site), Ultra to magnitude 8.
+- **Launch screen** shows the real winter sky around Orion, Taurus and Gemini, with the Milky Way, turning slowly about the celestial pole.
+
 ## v1.7.0
 - **Ask & Show assistant removed.** It needed a paid Anthropic API key, which most people won't set up. Everything else works without any key.
 - **New Pattern Study tab**: are close passes patterned, or coincidence? It pulls every pass within 0.5, 1 or 2 LD over the last 6 months, 1 year or 2 years from JPL, plus the orbits of those objects and counts for all near-Earth asteroids, then tests:

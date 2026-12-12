@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
   EARTH_R, MOON_R, LD_KM, OBLIQUITY, DAY_S, gmst, moonGeo, sunDirection, sampleAt, vlen, vnorm, rng,
 } from './astro.js';
+import { Sky } from './sky.js';
 import { buildAsteroid, buildCometParts, meshFromObj, parseExtent } from './asteroidModel.js';
 import { Earth } from './earth.js';
 import { PostFX, LensFlare } from './postfx.js';
@@ -36,6 +37,9 @@ export class View3D {
     r.autoClear = false;
     container.appendChild(r.domElement);
 
+    this.skyLabelLayer = document.createElement('div');
+    this.skyLabelLayer.className = 'label-layer sky-labels';
+    container.appendChild(this.skyLabelLayer);
     this.labelLayer = document.createElement('div');
     this.labelLayer.className = 'label-layer';
     container.appendChild(this.labelLayer);
@@ -75,18 +79,8 @@ export class View3D {
   // ---------------------------------------------------------------- building
   _buildBackground() {
     this.bgScene = new THREE.Scene();
-    const rand = rng('stars');
-    const N = 7000; const pos = new Float32Array(N * 3); const col = new Float32Array(N * 3);
-    for (let i = 0; i < N; i++) {
-      const u = rand() * 2 - 1, th = rand() * Math.PI * 2, s = Math.sqrt(1 - u * u);
-      pos.set([s * Math.cos(th) * 1000, s * Math.sin(th) * 1000, u * 1000], i * 3);
-      const b = 0.35 + Math.pow(rand(), 6) * 1.6; const tint = rand();
-      col.set([b * (tint > 0.8 ? 1 : 0.85), b * 0.9, b * (tint < 0.2 ? 1 : 0.95)], i * 3);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    this.bgScene.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, depthWrite: false })));
+    this.sky = new Sky({ radius: 1000 });
+    this.bgScene.add(this.sky.group);
     // Sun: a small HDR core (bright enough to bloom) inside a wide soft glow.
     this.sunSprite = new THREE.Group();
     const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex([255, 246, 225]), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: true }));
@@ -497,6 +491,7 @@ export class View3D {
     r.setPixelRatio(this.pixelRatio);
     this.earth.setQuality(p.tex, Math.min(p.aniso, r.capabilities.getMaxAnisotropy()));
     this.flare.enabled = p.flare;
+    this.sky.setMagLimit(p.starMag); this.sky.setPixelScale(this.pixelRatio); this.sky.setMilkyWay(p.post ? 0.1 : 0.14);
     if (r.shadowMap.enabled !== p.post) {
       r.shadowMap.enabled = p.post; r.shadowMap.type = THREE.PCFSoftShadowMap;
       this.objScene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
@@ -509,7 +504,30 @@ export class View3D {
     this.fpsWatch.reset();
   }
 
+  // Constellation and bright-star names, projected with the rotation-only background camera.
+  _updateSkyLabels() {
+    const L = this.skyLabelLayer, sky = this.sky;
+    if (!sky || !L) return;
+    const items = [];
+    if (sky.showConstellations) for (const c of sky.constLabels) items.push([c.name, c.dir, 'slbl-const']);
+    if (sky.showStarNames) for (const st of sky.starLabels) if (st.mag <= 1.6) items.push([st.name, st.dir, 'slbl-star']);
+    if (!this._slbls) this._slbls = [];
+    while (this._slbls.length < items.length) { const d = document.createElement('div'); L.appendChild(d); this._slbls.push(d); }
+    const w = this.container.clientWidth, h = this.container.clientHeight, v = new THREE.Vector3();
+    this._slbls.forEach((d, k) => {
+      const it = items[k];
+      if (!it) { d.style.display = 'none'; return; }
+      v.copy(it[1]).multiplyScalar(1000).project(this.bgCam);
+      if (v.z > 1 || v.z < -1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) { d.style.display = 'none'; return; }
+      d.style.display = 'block';
+      if (d.textContent !== it[0]) d.textContent = it[0];
+      d.className = 'slbl ' + it[2];
+      d.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px) translate(${it[2] === 'slbl-star' ? '6px, -50%' : '-50%, -50%'})`;
+    });
+  }
+
   _updateLabels() {
+    this._updateSkyLabels();
     const L = this.labelLayer;
     if (!this.enc || !this.showLabels) { L.innerHTML = ''; return; }
     const items = [

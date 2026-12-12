@@ -439,6 +439,12 @@ function wire3dControls() {
   });
   $('#chk-comet').addEventListener('change', (e) => v.setCometEffects(e.target.checked));
   $('#chk-labels').addEventListener('change', (e) => { v.showLabels = e.target.checked; });
+  const skyPref = (k, def) => { try { const x = localStorage.getItem(k); return x == null ? def : x === '1'; } catch (_) { return def; } };
+  const skySave = (k, on) => { try { localStorage.setItem(k, on ? '1' : '0'); } catch (_) { /* storage unavailable */ } };
+  $('#chk-const').checked = skyPref('neo.sky.const', false); v.sky && v.sky.setConstellations($('#chk-const').checked);
+  $('#chk-starnames').checked = skyPref('neo.sky.names', false); v.sky && v.sky.setStarNames($('#chk-starnames').checked);
+  $('#chk-const').addEventListener('change', (e) => { if (v.sky) v.sky.setConstellations(e.target.checked); skySave('neo.sky.const', e.target.checked); });
+  $('#chk-starnames').addEventListener('change', (e) => { if (v.sky) v.sky.setStarNames(e.target.checked); skySave('neo.sky.names', e.target.checked); });
   $('#file-obj').addEventListener('change', async (e) => {
     const f = e.target.files[0]; if (!f) return;
     try { v.loadObj(await f.text(), f.name); toast(`Loaded shape model ${f.name}`); } catch (err) { toast(`Could not load ${f.name}: ${err.message}`); }

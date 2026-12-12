@@ -56,6 +56,13 @@ const CREDITS = [
     ['GitHub Actions', 'Automated tests, builds and releases.', 'https://github.com/features/actions'],
     ['Rajdhani (Indian Type Foundry) and Share Tech Mono (Carrois Type Design)', 'Interface fonts, SIL Open Font License 1.1, bundled via Fontsource.', 'https://fontsource.org/'],
   ]],
+  ['The night sky', [
+    ['XHIP: An Extended Hipparcos Compilation (Anderson & Francis 2012)', 'Positions, magnitudes and colours of the 41,411 stars to magnitude 8 (VizieR V/137D, from ESA\'s Hipparcos mission).', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/V/137D'],
+    ['IAU constellation figures and names', 'Constellation lines and labels, as compiled in d3-celestial.', 'https://www.iau.org/public/themes/constellations/'],
+    ['Milky Way Outline Catalog, Jose R. Vieira', 'Shape and brightness of the Milky Way band.', 'http://www.skymap.com/milkyway_cat.htm'],
+    ['d3-celestial data, © 2015 Olaf Frohn', 'Source of the star, name, constellation and Milky Way files (BSD 3-Clause licence; full text in assets/sky).', 'https://github.com/ofrohn/d3-celestial'],
+    ['Ballesteros (2012), "New insights into black bodies"', 'Star colour temperature from the B–V colour index.', 'https://arxiv.org/abs/1201.1809'],
+  ]],
   ['Imagery', [
     ['Earth day, night-lights, terrain, ocean and cloud maps: Solar System Scope', 'CC BY 4.0, based on NASA elevation and imagery data (Blue Marble). Resized and packed as distributed with the three.js examples.', 'https://www.solarsystemscope.com/textures/'],
     ['Moon texture', 'From the three.js example assets (MIT-licensed repository).', 'https://github.com/mrdoob/three.js/tree/dev/examples/textures/planets'],

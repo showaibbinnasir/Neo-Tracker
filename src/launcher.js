@@ -1,4 +1,25 @@
-// Launch screen: starry night with shooting stars; the arrow (or Enter / →) warps into the app.
+// Launch screen: the real night sky (Hipparcos stars and the Milky Way around Orion, Taurus and Gemini),
+// turning slowly about the celestial pole, with shooting stars; the arrow (or Enter / →) warps into the app.
+import { decodeStars, bvToRgb } from './sky.js';
+import { MW_GRID } from './sky-data.js';
+
+const D2R = Math.PI / 180;
+const VIEW = { ra: 108, dec: 10, fov: 100 }; // centre of the launch view and horizontal field (degrees)
+let SKY = null;
+function skyStars() {
+  if (SKY) return SKY;
+  SKY = decodeStars().filter((s) => s.mag <= 6.3).map((s) => {
+    const a = s.ra * D2R, d = s.dec * D2R;
+    const c = bvToRgb(s.bv).map((v) => Math.round(v * 255)).join(',');
+    return { v: [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)], mag: s.mag, c };
+  });
+  return SKY;
+}
+function mwGrid() {
+  const bin = atob(MW_GRID); const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
 export function initLauncher({ onEnter }) {
   const root = document.getElementById('launcher');
   // Reopened from the tray or a notification: go straight to the app.
@@ -14,7 +35,7 @@ export function initLauncher({ onEnter }) {
   document.body.classList.add('launching');
 
   let W = 0, H = 0, dpr = 1;
-  let stars = [], band = null;
+  let stars = [], band = null, proj = null, unproj = null, pivot = [0, 0];
   const shooters = [];
   let nextShoot = performance.now() + 900;
   let warp = 0, leaving = false, raf = 0;
@@ -23,34 +44,58 @@ export function initLauncher({ onEnter }) {
     dpr = Math.min(devicePixelRatio || 1, 2);
     W = root.clientWidth; H = root.clientHeight;
     cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
-    const n = Math.round((W * H) / 2600);
-    stars = Array.from({ length: n }, () => {
-      const layer = Math.random() < 0.65 ? 0 : Math.random() < 0.75 ? 1 : 2;
-      const hue = Math.random();
-      return {
-        x: Math.random() * W, y: Math.random() * H, layer,
-        r: [0.45, 0.8, 1.3][layer] * (0.7 + Math.random() * 0.6),
+    // Stereographic projection of the sky centred on VIEW; east is to the left, as when facing the sky.
+    const a0 = VIEW.ra * D2R, d0 = VIEW.dec * D2R;
+    const C = [Math.cos(d0) * Math.cos(a0), Math.cos(d0) * Math.sin(a0), Math.sin(d0)];
+    const E = [-Math.sin(a0), Math.cos(a0), 0];
+    const N = [-Math.sin(d0) * Math.cos(a0), -Math.sin(d0) * Math.sin(a0), Math.cos(d0)];
+    const S = (W / 2) / (2 * Math.tan((VIEW.fov / 2) * D2R / 2));
+    proj = (v) => {
+      const z = v[0] * C[0] + v[1] * C[1] + v[2] * C[2]; if (z < -0.3) return null;
+      const k = 2 / (1 + z);
+      return [W / 2 - (v[0] * E[0] + v[1] * E[1] + v[2] * E[2]) * k * S, H / 2 - (v[0] * N[0] + v[1] * N[1] + v[2] * N[2]) * k * S];
+    };
+    unproj = (x, y) => {
+      const X = -(x - W / 2) / S, Y = -(y - H / 2) / S, r2 = X * X + Y * Y, z = (4 - r2) / (4 + r2), f = (1 + z) / 2;
+      return [C[0] * z + (E[0] * X + N[0] * Y) * f, C[1] * z + (E[1] * X + N[1] * Y) * f, C[2] * z + (E[2] * X + N[2] * Y) * f];
+    };
+    pivot = proj([0, 0, 1]);
+    stars = [];
+    for (const st of skyStars()) {
+      const p = proj(st.v); if (!p) continue;
+      const m = st.mag;
+      stars.push({
+        x0: p[0], y0: p[1], x: p[0], y: p[1], c: st.c,
+        r: 0.45 + 3.0 * Math.pow(10, -0.2 * (m + 1)),
+        a0: Math.min(1, Math.max(0.3, Math.pow(10, -0.4 * (m - 5)))),
+        bright: m < 2.2, layer: m < 2.5 ? 2 : m < 4.5 ? 1 : 0,
         tw: 0.6 + Math.random() * 2.4, ph: Math.random() * 6.28,
-        c: hue > 0.9 ? '255,214,170' : hue < 0.12 ? '170,205,255' : '255,255,255',
-      };
-    });
+      });
+    }
     band = makeBand();
   }
 
-  // Milky Way: soft diagonal band, drawn once.
+  // Milky Way from the real outline catalogue, projected once into a canvas twice the screen size
+  // (so it can turn with the stars) at quarter resolution.
   function makeBand() {
-    const c = document.createElement('canvas'); c.width = W / 2; c.height = H / 2;
-    const x = c.getContext('2d');
-    x.translate(c.width / 2, c.height / 2); x.rotate(-0.42);
-    const L = Math.hypot(c.width, c.height);
-    for (let k = 0; k < 900; k++) {
-      const px = (Math.random() - 0.5) * L, py = (Math.random() + Math.random() + Math.random() - 1.5) * c.height * 0.16;
-      const r = 6 + Math.random() * 26;
-      const grd = x.createRadialGradient(px, py, 0, px, py, r);
-      const warm = Math.random() < 0.3;
-      grd.addColorStop(0, warm ? 'rgba(255,220,190,0.045)' : 'rgba(150,180,255,0.045)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
-      x.fillStyle = grd; x.fillRect(px - r, py - r, 2 * r, 2 * r);
+    if (!W || !H) return null;
+    const grid = mwGrid();
+    const bw = Math.ceil(W / 2), bh = Math.ceil(H / 2);
+    const c = document.createElement('canvas'); c.width = bw; c.height = bh;
+    const x = c.getContext('2d'), img = x.createImageData(bw, bh);
+    for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
+      const v = unproj(-W / 2 + (i + 0.5) * 4, -H / 2 + (j + 0.5) * 4);
+      const n = Math.hypot(v[0], v[1], v[2]);
+      const ra = Math.atan2(v[1], v[0]) / D2R, dec = Math.asin(v[2] / n) / D2R;
+      // bilinear sample of the 1° grid (RA wraps)
+      const fx = ra + 179.5, fy = Math.min(178.999, Math.max(0, 89.5 - dec));
+      const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+      const at = (xx, yy) => grid[yy * 360 + ((xx % 360) + 360) % 360];
+      const val = ((at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx) * (1 - ty) + (at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx) * ty) / 255;
+      const o = (j * bw + i) * 4;
+      img.data[o] = 150; img.data[o + 1] = 175; img.data[o + 2] = 235; img.data[o + 3] = Math.round(Math.pow(val, 1.2) * 58);
     }
+    x.putImageData(img, 0, 0);
     return c;
   }
 
@@ -71,13 +116,20 @@ export function initLauncher({ onEnter }) {
     const sky = g.createLinearGradient(0, 0, 0, H);
     sky.addColorStop(0, '#02040b'); sky.addColorStop(0.6, '#050a1a'); sky.addColorStop(1, '#0b1630');
     g.fillStyle = sky; g.fillRect(0, 0, W, H);
-    g.globalAlpha = 1 - warp; g.drawImage(band, 0, 0, W, H); g.globalAlpha = 1;
+    // The sky turns about the celestial pole, slowly, swinging back after a few minutes.
+    const turn = reduced ? 0 : 0.22 * Math.sin(t / 1000 / 150);
+    const cs = Math.cos(turn), sn = Math.sin(turn);
+    g.save(); g.translate(pivot[0], pivot[1]); g.rotate(turn); g.translate(-pivot[0], -pivot[1]);
+    if (band) { g.globalAlpha = 1 - warp; g.imageSmoothingQuality = 'high'; g.drawImage(band, -W / 2, -H / 2, W * 2, H * 2); g.globalAlpha = 1; }
+    g.restore();
 
     // stars (slow drift; streak outward during warp)
     const cx = W / 2, cy = H / 2, ts = t / 1000;
     for (const s of stars) {
-      s.x -= dt * [1.2, 2.6, 5][s.layer]; if (s.x < -2) s.x += W + 4;
-      const a = reduced ? 0.85 : 0.55 + 0.45 * Math.sin(ts * s.tw + s.ph);
+      const dx0 = s.x0 - pivot[0], dy0 = s.y0 - pivot[1];
+      s.x = pivot[0] + dx0 * cs - dy0 * sn; s.y = pivot[1] + dx0 * sn + dy0 * cs;
+      if (s.x < -4 || s.x > W + 4 || s.y < -4 || s.y > H + 4) { if (warp === 0) continue; }
+      const a = s.a0 * (reduced ? 0.95 : 0.78 + 0.22 * Math.sin(ts * s.tw + s.ph));
       if (warp > 0) {
         const dx = s.x - cx, dy = s.y - cy, k = 1 + warp * warp * 6 * [0.6, 1, 1.6][s.layer];
         g.strokeStyle = `rgba(${s.c},${Math.min(1, a + warp)})`; g.lineWidth = s.r;
@@ -85,7 +137,7 @@ export function initLauncher({ onEnter }) {
       } else {
         g.fillStyle = `rgba(${s.c},${a})`;
         g.beginPath(); g.arc(s.x, s.y, s.r, 0, 6.283); g.fill();
-        if (s.layer === 2 && a > 0.9) { g.fillStyle = `rgba(${s.c},0.08)`; g.beginPath(); g.arc(s.x, s.y, s.r * 4, 0, 6.283); g.fill(); }
+        if (s.bright) { g.fillStyle = `rgba(${s.c},0.08)`; g.beginPath(); g.arc(s.x, s.y, s.r * 4, 0, 6.283); g.fill(); }
       }
     }
 

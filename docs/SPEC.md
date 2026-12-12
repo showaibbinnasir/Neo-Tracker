@@ -30,6 +30,7 @@ using NASA/JPL's public APIs, and shows each pass as:
 | R12 | Package as a Windows app (portable zip and installer). |
 | R13 | Pattern study: fetch every pass within a distance limit over a past window, the passers' orbits and NEO population counts; test Moon phase, month, distance (d² law), size, discovery lead time, orbit class and tilt; label each as physics, observation bias or chance. Bundled JPL snapshot when offline. |
 | R14 | Alerts: background JPL check (1–24 h) in the main process; Windows notifications for new passes within a threshold, revisions (>15 % distance or >1 h time), and reminders 24 h and 1 h before; history and watch list in the UI. |
+| R16 | Background sky from a real star catalogue (Hipparcos/XHIP to mag 8) in the ecliptic J2000 frame, with B–V colours, Milky Way, optional IAU constellation figures and bright-star names; magnitude limit per graphics preset. |
 | R15 | Background running: tray icon and menu, close-to-tray, single instance, optional start with Windows (hidden, `--background`). |
 
 ## 3. Data sources (no API key needed)
@@ -61,6 +62,7 @@ Units inside the app: **km, km/s, Julian Date (TDB)**. Frame: **geocentric eclip
 │                 Hermite interpolation (pure, tested)  │
 │ view3d.js       three.js scene, cameras, HUD          │
 │ asteroidModel.js shape families, composition, boulders│
+│ sky.js          real star catalogue, Milky Way, const.│
 │ pattern.js      pattern study statistics + charts     │
 │ alerts.js       alert settings panel                  │
 │ pathview.js     2D canvas path map                    │

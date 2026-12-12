@@ -410,3 +410,8 @@ abbr.term, .term[data-term] { border-bottom-color: rgba(95, 212, 230, .45); }
 .ps-cmp-bars .pop, .ps-legend .pop { background: rgba(159, 243, 255, .22); border: 1px solid var(--line-2); }
 .ps-legend { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .ps-legend span { display: inline-block; width: 12px; height: 8px; margin-left: 6px; }
+
+/* ---------- real sky labels ---------- */
+.slbl { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; font-family: var(--mono); }
+.slbl-const { font-size: 10.5px; letter-spacing: .22em; text-transform: uppercase; color: rgba(95, 212, 230, .55); }
+.slbl-star { font-size: 10.5px; color: rgba(211, 238, 243, .62); }
