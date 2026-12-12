@@ -118,3 +118,14 @@ test('Update version comparison', () => {
   assert.equal(cmp('v1.1.0', '1.1.0'), 0);
   assert.ok(cmp('1.1.0', '1.1.1') < 0);
 });
+
+test('Assistant: markdown, step labels and tool schema', async () => {
+  const { _test, TOOLS } = await import('../src/assistant.js');
+  const html = _test.md('**Bold** text\n- one\n- two\n\n1. first');
+  assert.ok(html.includes('<b>Bold</b>') && html.includes('<ul><li>one</li><li>two</li></ul>') && html.includes('<ol><li>first</li></ol>'));
+  assert.ok(!_test.md('<script>x</script>').includes('<script>'));
+  assert.match(_test.stepLabel('set_camera', { mode: 'cockpit' }), /cockpit/);
+  const names = TOOLS.map((t) => t.name);
+  assert.equal(new Set(names).size, names.length);
+  for (const t of TOOLS) { assert.equal(t.input_schema.type, 'object'); assert.ok(t.description.length > 20); }
+});

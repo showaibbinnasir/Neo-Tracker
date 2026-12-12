@@ -28,6 +28,7 @@ const FEATURES = [
   ['🪐', '3D View', 'The pass at true scale: Earth, Moon and Sun lighting, with Earth, Chase and Cockpit cameras and a timeline.'],
   ['🗺️', 'Path Map', 'The paths of all loaded objects around Earth from the top, side or front.'],
   ['📐', 'Units', 'Every unit, short form, constant and formula the app uses, worked through for the selected object.'],
+  ['🤖', 'Ask & Show', 'Ask questions in plain English; the assistant answers from live JPL data and drives the 3D view and path map for you.'],
   ['🔄', 'Always current', 'Live NASA/JPL data, cached for offline use, with in-app updates from GitHub Releases.'],
   ['💡', 'Hover to learn', 'Point at any dotted term (LD, au, PHA…) to see what it means.'],
 ];
@@ -45,6 +46,9 @@ const CREDITS = [
     ['Paul Schlyter: "How to compute planetary positions"', 'The Moon\'s position, with its main perturbations.', 'https://stjarnhimlen.se/comp/ppcomp.html'],
     ['Asteroid size–brightness relation, D = 1329/√p × 10^(−H/5)', 'Size estimates when no diameter is measured (Fowler & Chillemi 1992; Pravec & Harris 2007).', ''],
     ['IAU sidereal-time and obliquity conventions (J2000)', 'Earth\'s rotation and axial tilt in the 3D view.', ''],
+  ]],
+  ['AI', [
+    ['Anthropic Claude API', 'Powers the Ask & Show assistant (your own API key; tool use grounded in the NASA/JPL data above).', 'https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview'],
   ]],
   ['Software', [
     ['Electron', 'Desktop app framework (MIT licence).', 'https://www.electronjs.org/'],

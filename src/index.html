@@ -44,6 +44,7 @@
     </nav>
     <div class="status">
       <span id="status-pill" class="pill">—</span>
+      <button id="btn-ask" class="btn ask" title="Ask &amp; Show assistant (Ctrl+K)"><i class="ask-ic"></i>Ask</button>
       <button id="btn-refresh" class="btn" title="Fetch fresh data from NASA/JPL">⟳ Refresh</button>
       <button id="btn-version" class="btn ver" title="Check for updates">v…</button>
       <button id="btn-help" class="btn help" title="Help &amp; keyboard shortcuts (?)">?</button>
@@ -202,6 +203,30 @@
         <div id="units" class="units"></div>
       </section>
     </main>
+
+    <aside id="assistant" class="assistant" hidden aria-label="Ask and Show assistant">
+      <div class="as-head">
+        <div class="as-title"><span class="as-dot"></span>Ask &amp; Show</div>
+        <div class="as-tools">
+          <button id="as-new" class="as-ic" data-tip-text="New conversation">⟲</button>
+          <button id="as-gear" class="as-ic" data-tip-text="Assistant settings: API key and model">⚙</button>
+          <button id="as-close" class="as-ic" data-tip-text="Close (Ctrl+K)">×</button>
+        </div>
+      </div>
+      <div id="as-settings" class="as-settings" hidden>
+        <label for="as-key">Anthropic API key</label>
+        <div class="as-keyrow"><input id="as-key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false"><button id="as-key-save" class="btn small primary">Save</button></div>
+        <div class="as-keystate"><span id="as-key-state"></span><button id="as-key-clear" class="btn small" hidden>Remove</button></div>
+        <label for="as-model">Model</label>
+        <select id="as-model"></select>
+        <p class="as-fine">Create a key in the <a href="https://console.anthropic.com/" target="_blank">Anthropic Console</a>. Questions go to Anthropic's API and are billed to that account; each answer shows the tokens it used. The key is encrypted by Windows on this computer and is sent only to Anthropic.</p>
+      </div>
+      <div id="as-log" class="as-log"></div>
+      <div class="as-input">
+        <textarea id="as-input" rows="1" placeholder="Ask about any asteroid… (Enter to send)"></textarea>
+        <button id="as-send" class="btn primary">Send</button>
+      </div>
+    </aside>
   </div>
 
   <footer class="statusbar" id="statusbar">
@@ -225,6 +250,7 @@
           <p><kbd>↑</kbd> <kbd>↓</kbd> previous / next object</p>
           <p><kbd>Ctrl</kbd>+<kbd>F</kbd> search the list</p>
           <p><kbd>F5</kbd> refresh data · <kbd>?</kbd> this help</p>
+          <p><kbd>Ctrl</kbd>+<kbd>K</kbd> Ask &amp; Show assistant</p>
           <p>Point at any <abbr class="term" data-tip-text="Like this. Every dotted unit or short form in the app explains itself.">dotted</abbr> term to see what it means.</p></div>
         <div><h4>3D View</h4>
           <p><kbd>Space</kbd> play / pause · <kbd>C</kbd> jump to closest approach</p>

@@ -3,6 +3,7 @@ const { app, BrowserWindow, ipcMain, shell, Menu } = require('electron');
 const path = require('path');
 const api = require('./main/api');
 const updater = require('./main/updater');
+const agent = require('./main/agent');
 
 let win;
 
@@ -78,6 +79,27 @@ app.whenReady().then(() => {
   ipcMain.handle('win:close', (e) => w(e).close());
   ipcMain.handle('win:state', (e) => ({ maximized: w(e).isMaximized(), focused: w(e).isFocused() }));
   ipcMain.handle('app:menu', (e, x, y) => Menu.getApplicationMenu().popup({ window: w(e), x: Math.round(x), y: Math.round(y) }));
+
+  // Assistant: tool calls are run by the page (it owns the data functions and 3D controls).
+  const pendingTools = new Map(); let toolSeq = 0;
+  agent.init({
+    send: (evt) => { if (win && !win.isDestroyed()) win.webContents.send('agent:event', evt); },
+    runTool: (name, input) => new Promise((resolve, reject) => {
+      if (!win || win.isDestroyed()) return reject(new Error('Window closed'));
+      const callId = ++toolSeq;
+      const timer = setTimeout(() => { pendingTools.delete(callId); reject(new Error(`Tool ${name} timed out`)); }, 90e3);
+      pendingTools.set(callId, (result) => { clearTimeout(timer); resolve(result); });
+      win.webContents.send('agent:tool', { callId, name, input });
+    }),
+  });
+  ipcMain.handle('agent:tool-result', (_e, { callId, result }) => { const f = pendingTools.get(callId); if (f) { pendingTools.delete(callId); f(result); } });
+  ipcMain.handle('agent:status', () => agent.status());
+  ipcMain.handle('agent:set-key', (_e, key) => agent.setKey(key));
+  ipcMain.handle('agent:clear-key', () => agent.clearKey());
+  ipcMain.handle('agent:set-model', (_e, m) => agent.setModel(m));
+  ipcMain.handle('agent:reset', () => agent.reset());
+  ipcMain.handle('agent:cancel', () => agent.cancel());
+  ipcMain.handle('agent:ask', (_e, { text, tools, system }) => agent.ask(text, { tools, system }));
 
   updater.init((evt) => { if (win && !win.isDestroyed()) win.webContents.send('update:event', evt); });
   ipcMain.handle('update:info', () => updater.info());

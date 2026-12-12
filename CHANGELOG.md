@@ -2,6 +2,14 @@
 
 Each release's notes are taken from its section below, shown on the GitHub Release page and inside the app's update panel.
 
+## v1.6.0
+- **Ask & Show assistant** (Ask button, or Ctrl+K): ask in plain English, e.g. "What's the closest asteroid this month?" or "Show me the next pass from the asteroid in cockpit view".
+  - It answers with live NASA/JPL figures, fetched through the app's own data tools, and never from memory.
+  - It can operate the app for you: select objects, switch views, move the 3D camera, scrub and play the timeline, draw paths on the Path Map, and change the list filters.
+  - Each step shows as it happens, and every answer shows the tokens it used.
+  - Uses Claude (Sonnet 5.5 by default; Opus 5.5 and Haiku 5.5 available) with your own Anthropic API key. The key is encrypted by Windows and used only by the app's background process; the page never sees it.
+- The Data tab layout adapts when the assistant panel is open.
+
 ## v1.5.0
 - **New sci-fi HUD interface**: the whole app is restyled as a tactical display, with near-black teal panels, cyan line work, amber highlights, corner-bracket frames, segmented meters, chamfered buttons and tabs, a faint grid and scanlines.
 - **New type**: Rajdhani for labels and headings, Share Tech Mono for every readout (bundled, SIL OFL 1.1).

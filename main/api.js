@@ -75,13 +75,21 @@ async function cached(kind, key, fetcher, force = false) {
 // opts: { daysAhead, daysBack, maxLD, body, limit, force }
 function closeApproaches(opts = {}) {
   const p = new URLSearchParams();
-  const daysAhead = Math.max(1, Math.min(3650, opts.daysAhead || 60));
-  if (opts.daysBack) {
-    const d = new Date(Date.now() - opts.daysBack * 86400e3);
-    p.set('date-min', d.toISOString().slice(0, 10));
-  } else p.set('date-min', 'now');
-  p.set('date-max', `+${daysAhead}`);
-  p.set('dist-max', `${opts.maxLD || 20}LD`);
+  if (opts.des) {
+    // Every Earth approach of one object (used by the assistant): 1900-2200 within 0.2 au.
+    p.set('des', String(opts.des));
+    p.set('date-min', opts.dateMin || '1900-01-01');
+    p.set('date-max', opts.dateMax || '2200-01-01');
+    p.set('dist-max', String(opts.distMaxAu || 0.2));
+  } else {
+    const daysAhead = Math.max(1, Math.min(3650, opts.daysAhead || 60));
+    if (opts.daysBack) {
+      const d = new Date(Date.now() - opts.daysBack * 86400e3);
+      p.set('date-min', d.toISOString().slice(0, 10));
+    } else p.set('date-min', 'now');
+    p.set('date-max', `+${daysAhead}`);
+    p.set('dist-max', `${opts.maxLD || 20}LD`);
+  }
   p.set('sort', 'date');
   p.set('diameter', 'true');
   p.set('fullname', 'true');

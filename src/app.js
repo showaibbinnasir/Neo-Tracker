@@ -11,6 +11,7 @@ import { initTitlebar } from './titlebar.js';
 import { renderAbout } from './about.js';
 import { initTooltips, watch } from './glossary.js';
 import { initLauncher } from './launcher.js';
+import { initAssistant } from './assistant.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -57,6 +58,7 @@ async function init() {
   initTooltips();
   watch(['#list', '#details', '#hud', '#units', '#about-tab', '.list-legend', '#help', '.cam-panel', '#status-pill', '.list-foot']);
   wireHelpAndKeys();
+  initAssistant({ state, select, setTab, getDetails, getTraj, refresh, renderList, toast, loadAllPaths, syncPaths });
   setInterval(updateStatusbar, 1000); updateStatusbar();
   if (window.neoApi && window.neoApi.onAboutOpen) window.neoApi.onAboutOpen(() => setTab('about'));
   await refresh(false);

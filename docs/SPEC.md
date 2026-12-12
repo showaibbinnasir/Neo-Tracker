@@ -76,3 +76,17 @@ Distances reach ~10⁷ km while objects can be tens of metres wide. The app uses
 - Real 3D shape models exist for only a few hundred asteroids and are not served by these APIs. That is why they are loaded as .obj files.
 - CAD and Horizons times are TDB; the UI shows them as UTC. The ~69 s offset is ignored.
 - The demo dataset is synthetic and is labelled as such everywhere it appears.
+
+## 6. Ask & Show assistant (v1.6)
+```
+Page (src/assistant.js)                 Background process (main/agent.js)           Anthropic API
+  chat panel ── ask(text, tools, system) ──► loop: POST /v1/messages ───────────────►  Claude
+                                            ◄── tool_use(name, input) ◄─────────────
+  run tool with the app's own functions ◄── agent:tool
+  (JPL data, 3D view, path map)  ── result ─► tool_result ─────────────────────────►
+  step chips / answer           ◄── agent:event (thinking, tool, tool_done, answer)
+```
+- 13 tools. Data: list_close_approaches, get_object_details, get_pass_geometry, get_app_state, explain_term. Show: show_object, open_view, set_camera, set_time, set_playback, show_paths, set_list_filter, set_display.
+- The system prompt requires every figure to come from a tool result, names the data source, flags demo data and estimated sizes, and keeps the tone calm about hazards.
+- Key handling: Electron safeStorage (Windows DPAPI), kept only in the background process. Without secure storage the key is held for the session only and never written in plain text.
+- Testing: NEO_AGENT_URL points the loop at a local mock of the Messages API (scripts in the dev workspace). This exercises the headers, tool schemas, the multi-round loop, the tools running in the app and the UI.
