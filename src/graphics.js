@@ -1,9 +1,9 @@
 // Graphics quality presets, the saved choice, and the "Auto" choice.
 export const PRESETS = {
-  low:    { label: 'Low',    pixelRatio: 1.0,  post: false, bloom: false, flare: false, grade: false, tex: 2048, aniso: 4,  samples: 0, bloomStrength: 0, starMag: 6.0 },
-  medium: { label: 'Medium', pixelRatio: 1.25, post: true,  bloom: true,  flare: false, grade: true,  tex: 2048, aniso: 8,  samples: 2, bloomStrength: 0.55, starMag: 6.8 },
-  high:   { label: 'High',   pixelRatio: 1.5,  post: true,  bloom: true,  flare: true,  grade: true,  tex: 4096, aniso: 8,  samples: 4, bloomStrength: 0.65, starMag: 7.6 },
-  ultra:  { label: 'Ultra',  pixelRatio: 2.0,  post: true,  bloom: true,  flare: true,  grade: true,  tex: 4096, aniso: 16, samples: 4, bloomStrength: 0.75, starMag: 8.0 },
+  low:    { label: 'Low',    pixelRatio: 1.0,  post: false, bloom: false, flare: false, grade: false, tex: 2048, aniso: 4,  samples: 0, bloomStrength: 0, starMag: 6.0, mwTex: '2k' },
+  medium: { label: 'Medium', pixelRatio: 1.25, post: true,  bloom: true,  flare: false, grade: true,  tex: 2048, aniso: 8,  samples: 2, bloomStrength: 0.55, starMag: 6.8, mwTex: '4k' },
+  high:   { label: 'High',   pixelRatio: 1.5,  post: true,  bloom: true,  flare: true,  grade: true,  tex: 4096, aniso: 8,  samples: 4, bloomStrength: 0.65, starMag: 7.6, mwTex: '8k' },
+  ultra:  { label: 'Ultra',  pixelRatio: 2.0,  post: true,  bloom: true,  flare: true,  grade: true,  tex: 4096, aniso: 16, samples: 4, bloomStrength: 0.75, starMag: 8.0, mwTex: '8k' },
 };
 export const ORDER = ['low', 'medium', 'high', 'ultra'];
 const KEY = 'neo.graphics';

@@ -35,6 +35,7 @@
   <header class="topbar" id="topbar">
     <div class="tb-sky" aria-hidden="true"><i class="shoot s1"></i><i class="shoot s2"></i></div>
     <button class="brand" id="btn-appmenu" title="Menu"><span class="logo"></span>NEO Tracker <small>close approaches to Earth</small></button>
+    <button class="tab-dd" id="tab-dd" aria-haspopup="true" aria-expanded="false"><span id="tab-dd-label">Data</span><i>▾</i></button>
     <nav class="tabs" id="tabs">
       <button data-tab="data" class="active">Data</button>
       <button data-tab="3d">3D View</button>
@@ -44,11 +45,14 @@
       <button data-tab="about">About</button>
     </nav>
     <div class="status">
-      <span id="status-pill" class="pill">—</span>
       <button id="btn-alerts" class="btn alerts" title="Close-approach alerts"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM10 19a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="cnt">–</span></button>
-      <button id="btn-refresh" class="btn" title="Fetch fresh data from NASA/JPL">⟳ Refresh</button>
-      <button id="btn-version" class="btn ver" title="Check for updates">v…</button>
-      <button id="btn-help" class="btn help" title="Help &amp; keyboard shortcuts (?)">?</button>
+      <button id="btn-menu" class="btn menu" title="Menu: data source, refresh, updates, help" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="mlbl">Menu</span></button>
+      <div class="tb-menu" id="tb-menu" hidden role="menu">
+        <div class="tbm-row"><span class="k">Data</span><span id="status-pill" class="pill">—</span></div>
+        <button id="btn-refresh" class="tbm-item" role="menuitem" title="Fetch fresh data from NASA/JPL"><b>⟳</b> Refresh data <kbd>F5</kbd></button>
+        <button id="btn-version" class="tbm-item ver" role="menuitem" title="Check for updates">v…</button>
+        <button id="btn-help" class="tbm-item help" role="menuitem" title="Help &amp; keyboard shortcuts (?)"><b>?</b> Help &amp; shortcuts <kbd>?</kbd></button>
+      </div>
     </div>
     <div class="win-ctrls" id="win-ctrls" hidden>
       <button class="wc wc-min" id="wc-min" aria-label="Minimize" data-tip="Minimize">
@@ -135,6 +139,7 @@
           </div>
           <button id="btn-look" class="btn small">◎ Look at Earth</button>
           <div class="sep"></div>
+          <button class="btn small" id="btn-gc" data-tip-text="Turn to the centre of our galaxy, in Sagittarius, 26,000 light-years away. In December it sits close to the Sun; it is best seen for passes in June and July.">✦ Galactic centre</button>
           <label class="chk"><input type="checkbox" id="chk-comet"> Comet coma &amp; tail</label>
           <label class="chk"><input type="checkbox" id="chk-labels" checked> Labels</label>
           <label class="chk"><input type="checkbox" id="chk-const"> Constellations</label>
@@ -244,7 +249,7 @@
       <h2>Getting around</h2>
       <div class="help-grid">
         <div><h4>Everywhere</h4>
-          <p><kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>5</kbd> switch tabs</p>
+          <p><kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>6</kbd> switch tabs</p>
           <p><kbd>↑</kbd> <kbd>↓</kbd> previous / next object</p>
           <p><kbd>Ctrl</kbd>+<kbd>F</kbd> search the list</p>
           <p><kbd>F5</kbd> refresh data · <kbd>?</kbd> this help</p>

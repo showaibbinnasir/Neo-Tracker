@@ -1,0 +1,11 @@
+milkyway_2k.jpg, milkyway_4k.jpg, milkyway_8k.jpg
+
+Derived from "Deep Star Maps 2020" (starmap_2020_8k.exr), NASA/Goddard Space Flight Center Scientific
+Visualization Studio, visualizer Ernie Wright. https://svs.gsfc.nasa.gov/4851
+Star data: Gaia Data Release 2, ESA/Gaia/DPAC (CC BY-SA 3.0 IGO); Hipparcos-2; Tycho-2.
+
+Changes made by NEO Tracker (tools/milkyway_from_nasa.py): the 41,411 stars the app draws itself
+(XHIP, to magnitude 8) were removed and filled from their surroundings; the image was mirrored to
+run west to east, tone mapped with an asinh curve and saved as JPEG at three sizes.
+These derived images are shared under the same licence, CC BY-SA 3.0 IGO:
+https://creativecommons.org/licenses/by-sa/3.0/igo/

@@ -66,17 +66,23 @@ const STAR_FS = /* glsl */`
 const MW_VS = /* glsl */`
   varying vec3 vDir;
   void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+// Both Milky Way maps are plate carrée in J2000 RA/Dec, RA -180°..+180° left to right, Dec +90° at the top.
+// photo = 0: the outline map (grey levels, tinted here). photo = 1: NASA's Gaia-based map, stored with a
+// 1/2.2 gamma after an asinh tone curve; decoded back to linear light and scaled to what a dark-adapted eye sees.
 const MW_FS = /* glsl */`
-  uniform sampler2D map; uniform float intensity; uniform mat3 eclToEq;
+  uniform sampler2D map; uniform float intensity, photo; uniform mat3 eclToEq;
   varying vec3 vDir;
   void main() {
     vec3 d = normalize(eclToEq * vDir);
-    float ra = atan(d.y, d.x);                 // -pi..pi, matches the map's -180..180 longitude
+    float ra = atan(d.y, d.x);
     float dec = asin(clamp(d.z, -1.0, 1.0));
     vec2 uv = vec2(ra / 6.2831853 + 0.5, dec / 3.1415927 + 0.5);
-    float v = texture2D(map, uv).r;
-    gl_FragColor = vec4(vec3(0.62, 0.68, 0.82) * v * intensity, 1.0);
+    vec3 t = texture2D(map, uv).rgb;
+    vec3 c = photo > 0.5 ? pow(t, vec3(2.2)) * 1.25 : vec3(0.62, 0.68, 0.82) * t.r;
+    gl_FragColor = vec4(c * intensity, 1.0);
   }`;
+// Galactic centre (Sagittarius A*), J2000.
+export const GALACTIC_CENTRE = { ra: 266.4168, dec: -29.0078 };
 
 export class Sky {
   constructor({ radius = 1000, textureBase = '../assets/sky/' } = {}) {
@@ -86,11 +92,13 @@ export class Sky {
     this.stars = stars;
 
     // Milky Way
+    this.textureBase = textureBase;
     const tex = new THREE.TextureLoader().load(`${textureBase}milkyway.png`);
     tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.wrapS = THREE.RepeatWrapping;
+    this.outlineTex = tex; this.photoSize = null;
     const eclToEq = new THREE.Matrix3().set(1, 0, 0, 0, CE, -SE, 0, SE, CE);
     this.mwMat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: tex }, intensity: { value: 0.11 }, eclToEq: { value: eclToEq } },
+      uniforms: { map: { value: tex }, intensity: { value: 0.11 }, photo: { value: 0 }, eclToEq: { value: eclToEq } },
       vertexShader: MW_VS, fragmentShader: MW_FS, side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending,
     });
     this.group.add(new THREE.Mesh(new THREE.SphereGeometry(radius * 1.2, 64, 32), this.mwMat));
@@ -128,6 +136,7 @@ export class Sky {
 
     // Label anchors (unit vectors in the ecliptic frame)
     this.constLabels = CONST_NAMES.map(([id, name, ra, dec, rank]) => ({ id, name, rank, dir: new THREE.Vector3(...raDecToEcl(ra, dec)) }));
+    this.gcDir = new THREE.Vector3(...raDecToEcl(GALACTIC_CENTRE.ra, GALACTIC_CENTRE.dec));
     this.starLabels = STAR_NAMES.map(([name, ra, dec, m]) => ({ name, mag: m, dir: new THREE.Vector3(...raDecToEcl(ra, dec)) }));
     this.showConstellations = false;
     this.showStarNames = false;
@@ -136,6 +145,19 @@ export class Sky {
   setMagLimit(m) { this.starMat.uniforms.magLimit.value = m; }
   setPixelScale(s) { this.starMat.uniforms.pxScale.value = s; }
   setMilkyWay(intensity) { this.mwMat.uniforms.intensity.value = intensity; }
+  // Load NASA's Milky Way photo map at '2k' | '4k' | '8k'; stays on the outline map if the file is missing.
+  setMilkyWayPhoto(size) {
+    if (!size || size === this.photoSize) return;
+    this.photoSize = size;
+    new THREE.TextureLoader().load(`${this.textureBase}milkyway_${size}.jpg`, (t) => {
+      if (this.photoSize !== size) { t.dispose(); return; }
+      t.wrapS = THREE.RepeatWrapping; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+      const old = this.mwMat.uniforms.map.value;
+      this.mwMat.uniforms.map.value = t; this.mwMat.uniforms.photo.value = 1;
+      if (old && old !== this.outlineTex) old.dispose();
+    }, undefined, () => { /* not bundled: keep the outline map */ });
+  }
+  get hasPhoto() { return this.mwMat.uniforms.photo.value > 0.5; }
   setConstellations(on) { this.showConstellations = !!on; this.lines.visible = !!on; }
   setStarNames(on) { this.showStarNames = !!on; }
 }

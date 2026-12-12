@@ -15,7 +15,7 @@ A Windows desktop app that shows asteroids and comets passing close to Earth. It
 - When you switch objects in 3D, a rotating-Moon loader shows each step: fetching the orbit, fetching the trajectory, then building the model.
 
 - **Sci-fi HUD interface**: tactical-display styling throughout, with a live status bar along the bottom.
-- **Real night sky**: 41,411 Hipparcos stars at their true positions, brightness and colours, the Milky Way, and optional constellation figures and star names (3D View options).
+- **Real night sky**: 41,411 Hipparcos stars at their true positions, brightness and colours, NASA's Gaia-based Milky Way with the galactic core and dust lanes, a Galactic centre button, and optional constellation figures and star names (3D View options).
 - **Launch screen**: the real sky around Orion, turning slowly, with shooting stars. The arrow (or Enter) opens the app.
 - **Hover to learn**: point at any dotted unit or short form to see its full form and meaning.
 - **About tab**: app overview, credits for all data, algorithms and libraries, and the developer profile. Press **?** for keyboard shortcuts.

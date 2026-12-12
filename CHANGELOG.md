@@ -2,6 +2,15 @@
 
 Each release's notes are taken from its section below, shown on the GitHub Release page and inside the app's update panel.
 
+## v1.9.0
+- **The real Milky Way, including the galactic core.** The sky now uses NASA's Deep Star Maps 2020, plotted from 1.7 billion stars measured by ESA's Gaia mission. You can see the bright bulge around the centre of our galaxy in Sagittarius, the dark dust lanes, the star clouds, and the Large and Small Magellanic Clouds.
+  - The 41,411 catalogue stars the app draws itself were removed from the image, so no star appears twice, and the image lines up with them exactly.
+  - Brightness is set to what a dark-adapted eye sees, not a long-exposure photo.
+  - Image size follows the Graphics setting: 2K on Low, 4K on Medium, 8K on High and Ultra.
+- **Galactic centre button** in the 3D View turns the camera to the core (behind Earth or the asteroid). With Star names or Constellations on, it is labelled "Galactic centre · Sgr A*". In December it sits beside the Sun; passes in June and July show it best.
+- **Top bar fits small windows.** Data source, Refresh, Updates and Help are now in one **Menu** dropdown, so the minimise, maximise and close buttons always show. In narrow windows the tabs fold into a single dropdown that shows the current tab.
+- Ctrl+1…6 now includes the Pattern Study tab.
+
 ## v1.8.0
 - **The real night sky.** The random star field is replaced by a real star catalogue: 41,411 stars from ESA's Hipparcos mission (XHIP compilation) down to magnitude 8, each at its true position with its true brightness and colour (blue-white hot stars, orange cool ones).
   - The **Milky Way** is drawn from a real outline catalogue, brightest toward Sagittarius, where the centre of our galaxy lies.

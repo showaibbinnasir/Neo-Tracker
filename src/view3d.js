@@ -292,6 +292,17 @@ export class View3D {
     this._emit();
   }
 
+  // Turn the camera so the galactic centre is straight ahead (behind Earth or the object in orbit views).
+  lookAtGalacticCentre() {
+    if (!this.sky) return;
+    const dir = this.sky.gcDir.clone();
+    this.showGc = true;
+    if (this.mode === 'cockpit') { this.trackEarth = false; this._aimCockpitAt(dir); return; }
+    const c = this.controls, dist = this.camera.position.distanceTo(c.target);
+    this.camera.position.copy(c.target).addScaledVector(dir, -dist);
+    c.update(); this._emit();
+  }
+
   lookAtEarth() { this.trackEarth = true; if (this.mode === 'cockpit') this._aimCockpitAt(this.objPos.clone().negate().normalize()); else if (this.mode === 'chase') this.setCameraMode('chase', true); else this.setCameraMode('earth', true); }
 
   _aimCockpitAt(dir) {
@@ -491,7 +502,7 @@ export class View3D {
     r.setPixelRatio(this.pixelRatio);
     this.earth.setQuality(p.tex, Math.min(p.aniso, r.capabilities.getMaxAnisotropy()));
     this.flare.enabled = p.flare;
-    this.sky.setMagLimit(p.starMag); this.sky.setPixelScale(this.pixelRatio); this.sky.setMilkyWay(p.post ? 0.1 : 0.14);
+    this.sky.setMagLimit(p.starMag); this.sky.setPixelScale(this.pixelRatio); this.sky.setMilkyWay(p.post ? 0.1 : 0.14); this.sky.setMilkyWayPhoto(p.mwTex);
     if (r.shadowMap.enabled !== p.post) {
       r.shadowMap.enabled = p.post; r.shadowMap.type = THREE.PCFSoftShadowMap;
       this.objScene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
@@ -511,6 +522,7 @@ export class View3D {
     const items = [];
     if (sky.showConstellations) for (const c of sky.constLabels) items.push([c.name, c.dir, 'slbl-const']);
     if (sky.showStarNames) for (const st of sky.starLabels) if (st.mag <= 1.6) items.push([st.name, st.dir, 'slbl-star']);
+    if (sky.showStarNames || sky.showConstellations || this.showGc) items.push(['Galactic centre · Sgr A*', sky.gcDir, 'slbl-star slbl-gc']);
     if (!this._slbls) this._slbls = [];
     while (this._slbls.length < items.length) { const d = document.createElement('div'); L.appendChild(d); this._slbls.push(d); }
     const w = this.container.clientWidth, h = this.container.clientHeight, v = new THREE.Vector3();

@@ -53,7 +53,7 @@ export function initUpdates({ toast }) {
     const d = panel.querySelector('#up-download'); if (d) d.onclick = () => { api.download(); };
     const i = panel.querySelector('#up-install'); if (i) i.onclick = () => api.install();
 
-    btn.textContent = `v${info.version}`;
+    btn.textContent = `Updates · v${info.version}`;
     btn.classList.toggle('has-update', s.state === 'available' || s.state === 'downloading' || s.state === 'ready');
     btn.title = btn.classList.contains('has-update') ? `Update available: v${s.version || last.version}` : 'Check for updates';
   }

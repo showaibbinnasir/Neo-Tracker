@@ -14,6 +14,7 @@ import { initLauncher } from './launcher.js';
 import { initAlerts } from './alerts.js';
 import { annotate } from './glossary.js';
 import { initPatternStudy, onPatternTabShown } from './pattern.js';
+import { initTopbar, syncTabMenu } from './topbar.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -63,6 +64,7 @@ async function init() {
   window.__annotate = annotate;
   initAlerts({ selectByDes, toast });
   initPatternStudy();
+  initTopbar();
   setInterval(updateStatusbar, 1000); updateStatusbar();
   if (window.neoApi && window.neoApi.onAboutOpen) window.neoApi.onAboutOpen(() => setTab('about'));
   await refresh(false);
@@ -122,12 +124,12 @@ function wireHelpAndKeys() {
   $('#btn-help').addEventListener('click', openHelp);
   help.addEventListener('pointerdown', (e) => { if (e.target === help) closeHelp(); });
   help.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeHelp(); });
-  const TABS = ['data', '3d', 'paths', 'units', 'about'];
+  const TABS = ['data', '3d', 'paths', 'pattern', 'units', 'about'];
   window.addEventListener('keydown', (e) => {
     if (document.body.classList.contains('launching')) return;
     const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
     if (e.key === 'Escape' && !help.hidden) { closeHelp(); return; }
-    if (e.ctrlKey && /^[1-5]$/.test(e.key)) { e.preventDefault(); setTab(TABS[Number(e.key) - 1]); return; }
+    if (e.ctrlKey && /^[1-6]$/.test(e.key)) { e.preventDefault(); setTab(TABS[Number(e.key) - 1]); return; }
     if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#f-search').focus(); $('#f-search').select(); return; }
     if (e.key === 'F5') { e.preventDefault(); refresh(true); return; }
     if (typing) return;
@@ -157,6 +159,7 @@ function toast(msg, ms = 4500) {
 function setTab(tab) {
   state.tab = tab;
   $$('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  syncTabMenu(tab);
   $$('.tab').forEach((t) => t.classList.toggle('active', t.id === `tab-${tab}`));
   state.view.setActive(tab === '3d');
   state.paths.setActive(tab === 'paths');
@@ -430,6 +433,7 @@ function wire3dControls() {
     v.setCameraMode(b.dataset.mode, true);
   }));
   $('#btn-look').addEventListener('click', () => v.lookAtEarth());
+  $('#btn-gc').addEventListener('click', () => v.lookAtGalacticCentre());
   $('#btn-play').addEventListener('click', () => v.setPlaying(!v.playing));
   $('#sel-speed').addEventListener('change', (e) => v.setSpeed(Number(e.target.value)));
   $('#btn-ca').addEventListener('click', () => v.jumpToCA());

@@ -59,7 +59,9 @@ const CREDITS = [
   ['The night sky', [
     ['XHIP: An Extended Hipparcos Compilation (Anderson & Francis 2012)', 'Positions, magnitudes and colours of the 41,411 stars to magnitude 8 (VizieR V/137D, from ESA\'s Hipparcos mission).', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/V/137D'],
     ['IAU constellation figures and names', 'Constellation lines and labels, as compiled in d3-celestial.', 'https://www.iau.org/public/themes/constellations/'],
-    ['Milky Way Outline Catalog, Jose R. Vieira', 'Shape and brightness of the Milky Way band.', 'http://www.skymap.com/milkyway_cat.htm'],
+    ['Deep Star Maps 2020: NASA/Goddard Space Flight Center Scientific Visualization Studio', 'The Milky Way image: the galactic core, dust lanes, star clouds and Magellanic Clouds (Ernie Wright, SVS 4851). The app removes the stars it draws itself.', 'https://svs.gsfc.nasa.gov/4851'],
+    ['ESA/Gaia/DPAC, Gaia Data Release 2', 'The 1.7 billion stars that the Milky Way image is plotted from (CC BY-SA 3.0 IGO).', 'https://www.cosmos.esa.int/web/gaia/dr2'],
+    ['Milky Way Outline Catalog, Jose R. Vieira', 'Milky Way shape used on the launch screen and as a fallback.', 'http://www.skymap.com/milkyway_cat.htm'],
     ['d3-celestial data, © 2015 Olaf Frohn', 'Source of the star, name, constellation and Milky Way files (BSD 3-Clause licence; full text in assets/sky).', 'https://github.com/ofrohn/d3-celestial'],
     ['Ballesteros (2012), "New insights into black bodies"', 'Star colour temperature from the B–V colour index.', 'https://arxiv.org/abs/1201.1809'],
   ]],
