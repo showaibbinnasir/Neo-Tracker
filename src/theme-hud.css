@@ -444,10 +444,10 @@ abbr.term, .term[data-term] { border-bottom-color: rgba(95, 212, 230, .45); }
 .tab-dd { display: none; }
 
 #tabs button { white-space: nowrap; }
-@media (max-width: 1680px) {
+@media (max-width: 1420px) {
   .brand small { display: none; }
 }
-@media (max-width: 1340px) {
+@media (max-width: 1020px) {
   .tab-dd { display: inline-flex; align-items: center; gap: 10px; height: 34px; padding: 0 14px; cursor: pointer; -webkit-app-region: no-drag;
     background: linear-gradient(180deg, var(--accent-hi), var(--accent)); color: #021014; border: 0;
     font: 700 13px var(--sans); letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
@@ -522,3 +522,28 @@ abbr.term, .term[data-term] { border-bottom-color: rgba(95, 212, 230, .45); }
 .photo-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 30; }
 .photo-flash.go { animation: photoflash .45s ease-out; }
 @keyframes photoflash { 0% { opacity: .75; } 100% { opacity: 0; } }
+
+/* ---------- clean top bar: source tile, menu sections ---------- */
+.src-select { display: none; }
+.pill.src-tile { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; cursor: pointer; background: rgba(95, 212, 230, .05);
+  font: 11.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+.pill.src-tile b { font-weight: 400; }
+.pill.src-tile i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+.pill.src-tile.live i { animation: livepulse 2s ease-in-out infinite; }
+@keyframes livepulse { 50% { opacity: .35; } }
+.pill.src-tile:hover { background: rgba(95, 212, 230, .12); }
+.tbm-sec { padding: 10px 10px 4px; font: 10.5px var(--mono); text-transform: uppercase; letter-spacing: .14em; color: var(--muted); border-top: 1px solid var(--line); margin-top: 4px; }
+.tbm-sec:first-child { border-top: 0; margin-top: 0; }
+.tbm-src { display: flex; margin: 4px 10px 6px; }
+.tbm-src button { flex: 1; }
+.tbm-item.active { color: var(--accent-hi); background: rgba(95, 212, 230, .08); box-shadow: inset 3px 0 0 var(--accent); }
+.tb-menu { min-width: 290px; max-height: calc(100vh - 80px); overflow-y: auto; }
+
+/* ---------- NASA vs ESA ---------- */
+.cmp-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 12px; }
+.cmp-tile { border: 1px solid var(--line); padding: 10px 12px; background: rgba(95, 212, 230, .04); }
+.cmp-tile .k { font: 10.5px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.cmp-tile .v { font: 600 22px var(--sans); color: var(--accent-hi); margin: 4px 0 2px; }
+.cmp-tile .s { font: 11px var(--mono); color: var(--muted); }
+.cmp-summary p { font-size: 14.5px; line-height: 1.55; }
+.cmp-details summary { cursor: pointer; color: var(--accent); font: 12px var(--mono); text-transform: uppercase; letter-spacing: .1em; margin: 6px 0; }

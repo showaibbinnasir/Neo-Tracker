@@ -176,6 +176,15 @@ function parseCovariance(c) {
 }
 
 // ---- Impact monitoring (Sentry) -----------------------------------------------
+// Every object on the Sentry list (summary mode).
+function sentryAll() {
+  const url = SENTRY_URL;
+  return cached('sentry', url, async () => {
+    const j = await httpJson(url);
+    return { rows: (j.data || []).map((d) => ({ des: d.des, fullname: d.fullname, ip: Number(d.ip), ps: Number(d.ps_cum ?? d.ps), psMax: Number(d.ps_max), ts: d.ts_max != null ? Number(d.ts_max) : null, nImp: Number(d.n_imp), range: d.range, diameterKm: d.diameter != null ? Number(d.diameter) : null, vInf: d.v_inf != null ? Number(d.v_inf) : null, h: d.h != null ? Number(d.h) : null })) };
+  });
+}
+
 function sentry(des) {
   const url = `${SENTRY_URL}?${new URLSearchParams({ des: String(des) })}`;
   return cached('sentry', url, async () => {
@@ -266,7 +275,7 @@ function horizonsVectors(req) {
   });
 }
 
-module.exports = { init, closeApproaches, sbdbLookup, sbdbQuery, horizonsVectors, sentry, clearCache, provenanceLog, cachedData, _test: { parseVectors, horizonsCommand, jdToCal, parseCovariance } };
+module.exports = { init, closeApproaches, sbdbLookup, sbdbQuery, horizonsVectors, sentry, sentryAll, clearCache, provenanceLog, cachedData, _test: { parseVectors, horizonsCommand, jdToCal, parseCovariance } };
 
 
 // =====================================================================================================
@@ -348,6 +357,8 @@ async function esaCloseApproaches(opts = {}) {
       dist_max: c ? c.nomAu + (c.nomAu - c.minAu) : distAu,
       v_rel: v, v_inf: vInf,
       t_sigma_f: c ? fmtTimeSigma(c.timeUncertDays) : null,
+      t_sigma_days: c ? c.timeUncertDays : null,
+      dist_uncert: c ? c.uncertAu : null,
       h: r.h,
       diameter: r.diameterM != null && !r.diameterEstimated ? r.diameterM / 1000 : null,
       maxMag: r.maxMag, cai: r.cai,

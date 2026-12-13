@@ -42,6 +42,8 @@ export function normalizeApproach(r) {
     vRel: Number(r.v_rel),
     vInf: Number(r.v_inf),
     tSigma: r.t_sigma_f,
+    tSigmaDays: r.t_sigma_days != null ? Number(r.t_sigma_days) : null,
+    distUncertKm: r.dist_uncert != null ? Number(r.dist_uncert) * AU_KM : null,
     H,
     diameterKm,
     diameterRange,

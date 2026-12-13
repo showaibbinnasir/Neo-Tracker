@@ -71,7 +71,7 @@ function createWindow({ skipLauncher = false, select = null } = {}) {
     win.webContents.on('console-message', (_e, level, msg) => console.log('[renderer]', msg));
     if (process.env.NEO_SCREENSHOT_TAB) {
       win.webContents.on('did-finish-load', () => setTimeout(() => win.webContents.executeJavaScript(
-        process.env.NEO_SCREENSHOT_JS || `document.querySelector("#tabs [data-tab='${process.env.NEO_SCREENSHOT_TAB}']").click()`), 2500));
+        process.env.NEO_SCREENSHOT_JS || `document.querySelector("[data-tab='${process.env.NEO_SCREENSHOT_TAB}']").click()`), 2500));
     }
     setTimeout(async () => {
       const img = await win.webContents.capturePage();
@@ -109,6 +109,14 @@ app.whenReady().then(() => {
   ipcMain.handle('sbdb:lookup', (_e, des) => api.sbdbLookup(des));
   ipcMain.handle('sbdb:query', (_e, q) => api.sbdbQuery(q));
   ipcMain.handle('sentry:lookup', (_e, des) => api.sentry(des));
+  ipcMain.handle('sentry:all', () => api.sentryAll());
+  ipcMain.handle('file:saveText', async (e, { text, fileName, title, ext }) => {
+    const win2 = BrowserWindow.fromWebContents(e.sender);
+    const safe = String(fileName || 'NEO-Tracker.txt').replace(/[^A-Za-z0-9._-]+/g, '_');
+    const pick = await dialog.showSaveDialog(win2, { title: title || 'Save', defaultPath: path.join(app.getPath('documents'), safe), filters: [{ name: (ext || 'txt').toUpperCase(), extensions: [ext || 'txt'] }] });
+    if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
+    try { fs.writeFileSync(pick.filePath, String(text), 'utf8'); shell.showItemInFolder(pick.filePath); return { ok: true, path: pick.filePath }; } catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
   ipcMain.handle('photo:save', async (e, { dataUrl, fileName }) => {
     const win2 = BrowserWindow.fromWebContents(e.sender);
     const m = /^data:image\/png;base64,(.+)$/.exec(String(dataUrl || ''));

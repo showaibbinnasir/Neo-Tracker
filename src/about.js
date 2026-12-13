@@ -29,6 +29,7 @@ const FEATURES = [
   ['🗺️', 'Path Map', 'The paths of all loaded objects around Earth from the top, side or front.'],
   ['📊', 'Pattern Study', 'Tests a year of close passes against chance: Moon phase, month, distance, size, warning time and orbit type.'],
   ['🌍', 'NASA or ESA', 'Switch every feature between NASA/JPL and ESA NEO Coordination Centre data from the top bar.'],
+  ['⇄', 'NASA vs ESA', 'Compare both agencies across close approaches, orbits, physical data, impact risk and paths, with an overall summary.'],
   ['📷', 'Photos', 'Save a captioned picture of the 3D View, stamped with the moment shown in the pass.'],
   ['🎯', 'Accuracy', 'Checks every number the app calculates itself against NASA/JPL, with the measured error of each part.'],
   ['🎲', 'Uncertainty & risk', 'Monte Carlo of each orbit\'s uncertainty on the target plane, checked against JPL, plus JPL Sentry impact risk.'],

@@ -2,6 +2,20 @@
 
 Each release's notes are taken from its section below, shown on the GitHub Release page and inside the app's update panel.
 
+## v2.2.0: clean top bar, NASA vs ESA comparison
+- **Cleaner top bar.** It now holds only the main pages (Data, 3D View, Path Map, Pattern Study), a **Live / Cached / Demo** tile naming the data source, alerts and Menu. Click the tile to change the source.
+- **Menu** is grouped into Data source (NASA / JPL or ESA NEOCC), Pages (NASA vs ESA, Accuracy, Units & formulas, About) and Actions (Refresh, Export research package, Updates, Help). Ctrl+5…8 open the Menu pages.
+- **New NASA vs ESA comparison page** (Menu › Pages). It fetches both agencies' data for the same window and matches every close approach object by object:
+  - **Coverage:** passes in both lists, only in NASA's and only in ESA's (both limited to ESA's 0.05 au), with the reasons.
+  - **Close approaches:** differences in miss distance (km and relative to NASA's value), closest-approach time (after converting ESA's UTC to TDB), speed and brightness (H, with the size ratio it implies). Each is tested against the two agencies' combined uncertainty, with a histogram of the differences in σ.
+  - **Orbits** for the 10–50 closest passes: a, e, q, i, Ω and ω differences, absolute, relative and in σ, with the ratio of ESA's to NASA's uncertainty, plus MOID, orbit class and PHA agreement.
+  - **Physical data:** diameter, albedo, rotation period and taxonomy where both agencies list them.
+  - **Impact risk:** JPL Sentry against ESA's risk list: overlap, objects on one list only, impact probability ratio, Palermo difference and Torino agreement.
+  - **Trajectories:** JPL Horizons against ESA-based paths for the closest passes.
+  - **Summary:** median and 90th-percentile changes for every quantity, ESA ÷ NASA uncertainty ratios and the share of all values agreeing within 3σ.
+  - **Save report** writes it all as a Markdown file; the research package now includes it (Markdown and JSON). Offline, the page uses the built-in NASA and ESA records of 2024 MK, clearly labelled: they agree to 941 m (3.2 ppm) in distance, 0.48 s in time and 0.03 ppm in semi-major axis, within 3σ.
+- 57 automated tests.
+
 ## v2.1.0: ESA data, collapsible 3D panels, photos
 - **Choose NASA or ESA data.** A new **Data** dropdown in the top bar switches the whole app between NASA/JPL and the **ESA NEO Coordination Centre**. The choice applies to every feature and is remembered, and background alerts follow it.
   - **List and details:** ESA's close-approach lists (within 0.05 au: next year and past 30 days), each pass refined with ESA's exact time, minimum possible distance and uncertainty.

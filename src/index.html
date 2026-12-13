@@ -41,20 +41,26 @@
       <button data-tab="3d">3D View</button>
       <button data-tab="paths">Path Map</button>
       <button data-tab="pattern">Pattern Study</button>
-      <button data-tab="accuracy">Accuracy</button>
-      <button data-tab="units">Units</button>
-      <button data-tab="about">About</button>
     </nav>
     <div class="status">
-      <label class="src-select" title="Whose data the whole app shows: NASA's Jet Propulsion Laboratory or ESA's NEO Coordination Centre"><span>Data</span>
-        <select id="sel-source"><option value="nasa">NASA / JPL</option><option value="esa">ESA NEOCC</option></select></label>
+      <button id="status-pill" class="pill src-tile" title="Data source and connection. Click to change the source.">—</button>
       <button id="btn-alerts" class="btn alerts" title="Close-approach alerts"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM10 19a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="cnt">–</span></button>
-      <button id="btn-menu" class="btn menu" title="Menu: data source, refresh, updates, help" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="mlbl">Menu</span></button>
+      <button id="btn-menu" class="btn menu" title="Menu: data source, more pages, refresh, export, updates, help" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="mlbl">Menu</span></button>
       <div class="tb-menu" id="tb-menu" hidden role="menu">
-        <div class="tbm-row"><span class="k">Data</span><span id="status-pill" class="pill">—</span></div>
-        <button id="btn-refresh" class="tbm-item" role="menuitem" title="Fetch fresh data from NASA/JPL"><b>⟳</b> Refresh data <kbd>F5</kbd></button>
+        <div class="tbm-sec">Data source</div>
+        <div class="tbm-src seg" id="src-seg" role="radiogroup" aria-label="Data source">
+          <button data-src="nasa" role="radio">NASA / JPL</button>
+          <button data-src="esa" role="radio">ESA NEOCC</button>
+        </div>
+        <div class="tbm-sec">Pages</div>
+        <button class="tbm-item" data-tab="compare" role="menuitem"><b>⇄</b> NASA vs ESA comparison</button>
+        <button class="tbm-item" data-tab="accuracy" role="menuitem"><b>◎</b> Accuracy check</button>
+        <button class="tbm-item" data-tab="units" role="menuitem"><b>≡</b> Units &amp; formulas</button>
+        <button class="tbm-item" data-tab="about" role="menuitem"><b>i</b> About</button>
+        <div class="tbm-sec">Actions</div>
+        <button id="btn-refresh" class="tbm-item" role="menuitem" title="Fetch fresh data from the chosen source"><b>⟳</b> Refresh data <kbd>F5</kbd></button>
+        <button id="btn-export-research" class="tbm-item" role="menuitem" title="Save results, methods, references and the data behind them"><b>⇩</b> Export research package…</button>
         <button id="btn-version" class="tbm-item ver" role="menuitem" title="Check for updates">v…</button>
-        <button id="btn-export-research" class="tbm-item" role="menuitem" title="Save results, methods, references and the JPL data behind them"><b>⇩</b> Export research package…</button>
         <button id="btn-help" class="tbm-item help" role="menuitem" title="Help &amp; keyboard shortcuts (?)"><b>?</b> Help &amp; shortcuts <kbd>?</kbd></button>
       </div>
     </div>
@@ -250,6 +256,26 @@
         </div>
       </section>
 
+      <!-- NASA VS ESA -->
+      <section id="tab-compare" class="tab">
+        <div class="pattern">
+          <div class="ps-head">
+            <div class="ps-title"><h2>NASA vs ESA</h2><p class="muted">The same close approaches, orbits, physical data, impact-risk assessments and trajectories from NASA/JPL and ESA's NEO Coordination Centre, matched object by object. Every difference is given in absolute terms, relative to NASA's value, and against the two agencies' combined uncertainty.</p></div>
+            <div class="filters ps-controls">
+              <label>Window <select id="cmp-window"><option value="30,30" selected>Past 30 + next 30 days</option><option value="0,60">Next 60 days</option><option value="0,180">Next 6 months</option><option value="0,365">Next year</option></select></label>
+              <label>Orbits compared <select id="cmp-orbits"><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option></select></label>
+              <label>Paths compared <select id="cmp-paths"><option value="0">0</option><option value="3" selected>3</option><option value="6">6</option></select></label>
+              <label>Data <select id="cmp-source"><option value="live" selected>Live</option><option value="reference">Built-in reference</option></select></label>
+              <button class="btn" id="cmp-run">Run again</button>
+              <button class="btn" id="cmp-save">⇩ Save report (.md)</button>
+              <span class="muted" id="cmp-status"></span>
+            </div>
+            <div class="ps-summary" id="cmp-note"></div>
+          </div>
+          <div id="cmp-results" class="ps-grid"></div>
+        </div>
+      </section>
+
       <!-- ACCURACY -->
       <section id="tab-accuracy" class="tab">
         <div class="pattern">
@@ -296,7 +322,7 @@
       <h2>Getting around</h2>
       <div class="help-grid">
         <div><h4>Everywhere</h4>
-          <p><kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>7</kbd> switch tabs</p>
+          <p><kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>4</kbd> switch tabs, <kbd>5</kbd>…<kbd>8</kbd> open Comparison, Accuracy, Units, About</p>
           <p><kbd>↑</kbd> <kbd>↓</kbd> previous / next object</p>
           <p><kbd>Ctrl</kbd>+<kbd>F</kbd> search the list</p>
           <p><kbd>F5</kbd> refresh data · <kbd>?</kbd> this help</p>

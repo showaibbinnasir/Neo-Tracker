@@ -5,6 +5,7 @@ import { toCsv } from './data.js';
 import { lastPattern } from './pattern.js';
 import { lastResults as lastAccuracy } from './accuracy.js';
 import { mcResults } from './risk.js';
+import { lastCompare, reportMarkdown } from './compare.js';
 import { fmtUtc } from './astro.js';
 import { getSource } from './source.js';
 
@@ -134,6 +135,7 @@ export function buildFiles(version, rows) {
     { path: 'data/close_approaches.csv', content: toCsv(rows) },
   ];
   if (lastPattern) files.push({ path: 'results/pattern_study.json', content: JSON.stringify(lastPattern, null, 1) });
+  if (lastCompare) { files.push({ path: 'results/nasa_vs_esa.md', content: reportMarkdown(lastCompare) }); files.push({ path: 'results/nasa_vs_esa.json', content: JSON.stringify(lastCompare, null, 1) }); }
   if (lastAccuracy) {
     files.push({ path: 'results/accuracy.json', content: JSON.stringify(lastAccuracy, null, 1) });
     files.push({ path: 'results/accuracy_objects.csv', content: csv([

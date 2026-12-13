@@ -17,6 +17,7 @@ import { initPatternStudy, onPatternTabShown } from './pattern.js';
 import { initTopbar, syncTabMenu } from './topbar.js';
 import { riskCardHtml, wireRiskCard } from './risk.js';
 import { initAccuracy, onAccuracyTabShown } from './accuracy.js';
+import { initCompare, onCompareTabShown } from './compare.js';
 import { exportResearch } from './research.js';
 import { getSource, setSource, src, onSourceChange, initSource } from './source.js';
 import { mcResults } from './risk.js';
@@ -54,13 +55,15 @@ async function init() {
   state.paths.onSelect = (des) => { const ap = state.rows.find((r) => r.des === des); if (ap) select(ap); };
   state.view.onChange(updateHud);
 
-  $$('#tabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  $$('#tabs button, #tb-menu [data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
   $('#btn-refresh').addEventListener('click', () => refresh(true));
   await initSource();
-  $('#sel-source').value = getSource();
-  $('#sel-source').addEventListener('change', (e) => setSource(e.target.value));
+  const syncSrcSeg = () => $$('#src-seg button').forEach((b) => { const on = b.dataset.src === getSource(); b.classList.toggle('active', on); b.setAttribute('aria-checked', String(on)); });
+  syncSrcSeg();
+  $$('#src-seg button').forEach((b) => b.addEventListener('click', () => setSource(b.dataset.src)));
+  $('#status-pill').addEventListener('click', (e) => { e.stopPropagation(); $('#btn-menu').click(); });
   onSourceChange(() => {
-    $('#sel-source').value = getSource();
+    syncSrcSeg();
     sourceGen++;
     state.details.clear(); state.trajs.clear(); mcResults.clear(); pending.det.clear(); pending.traj.clear();
     state.selected = null;
@@ -86,6 +89,7 @@ async function init() {
   initPatternStudy();
   initTopbar();
   initAccordions();
+  initCompare(toast);
   $('#btn-photo').addEventListener('click', takePhoto);
   initAccuracy({ getRows: () => state.rows, getDetails, getTraj });
   for (const id of ['#btn-export-research', '#acc-export']) $(id).addEventListener('click', () => exportResearch(state.rows, toast));
@@ -118,7 +122,7 @@ async function selectByDes(des) {
 
 // ------------------------------------------------------------------ status bar (bottom) & launcher telemetry
 function updateStatusbar() {
-  const TAB_NAMES = { data: 'Data', '3d': '3D View', paths: 'Path Map', units: 'Units', about: 'About', pattern: 'Pattern Study', accuracy: 'Accuracy' };
+  const TAB_NAMES = { data: 'Data', '3d': '3D View', paths: 'Path Map', units: 'Units', about: 'About', pattern: 'Pattern Study', accuracy: 'Accuracy', compare: 'NASA vs ESA' };
   const now = new Date(); const utc = now.toISOString().slice(11, 19);
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
   set('sb-utc', utc); set('lt-utc', utc); set('lt-jd', nowJd().toFixed(5));
@@ -149,12 +153,12 @@ function wireHelpAndKeys() {
   $('#btn-help').addEventListener('click', openHelp);
   help.addEventListener('pointerdown', (e) => { if (e.target === help) closeHelp(); });
   help.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeHelp(); });
-  const TABS = ['data', '3d', 'paths', 'pattern', 'accuracy', 'units', 'about'];
+  const TABS = ['data', '3d', 'paths', 'pattern', 'compare', 'accuracy', 'units', 'about'];
   window.addEventListener('keydown', (e) => {
     if (document.body.classList.contains('launching')) return;
     const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
     if (e.key === 'Escape' && !help.hidden) { closeHelp(); return; }
-    if (e.ctrlKey && /^[1-7]$/.test(e.key)) { e.preventDefault(); setTab(TABS[Number(e.key) - 1]); return; }
+    if (e.ctrlKey && /^[1-8]$/.test(e.key)) { e.preventDefault(); setTab(TABS[Number(e.key) - 1]); return; }
     if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#f-search').focus(); $('#f-search').select(); return; }
     if (e.key === 'F5') { e.preventDefault(); refresh(true); return; }
     if (typing) return;
@@ -183,7 +187,7 @@ function toast(msg, ms = 4500) {
 
 function setTab(tab) {
   state.tab = tab;
-  $$('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  $$('#tabs button, #tb-menu [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   syncTabMenu(tab);
   $$('.tab').forEach((t) => t.classList.toggle('active', t.id === `tab-${tab}`));
   state.view.setActive(tab === '3d');
@@ -193,6 +197,7 @@ function setTab(tab) {
   if (tab === 'units') renderUnitsTab();
   if (tab === 'pattern') onPatternTabShown();
   if (tab === 'accuracy') onAccuracyTabShown();
+  if (tab === 'compare') onCompareTabShown();
   if (tab === 'about' && !$('#about-tab').childElementCount) renderAbout($('#about-tab'));
 }
 
@@ -205,10 +210,14 @@ async function refresh(force) {
   state.rows = res.rows;
   state.origin = res.origin;
   const pill = $('#status-pill');
-  pill.className = 'pill ' + (res.origin === 'live' ? 'live' : res.origin === 'demo' ? 'demo' : 'cache');
-  pill.textContent = res.origin === 'live' ? `Live · ${src().short === 'ESA' ? 'ESA NEOCC' : 'NASA/JPL'}`
-    : res.origin === 'demo' ? 'DEMO DATA (offline)'
-      : `Cached · ${new Date(res.savedAt).toLocaleString()}`;
+  const agency = getSource() === 'esa' ? 'ESA NEOCC' : 'NASA / JPL';
+  pill.className = 'pill src-tile ' + (res.origin === 'live' ? 'live' : res.origin === 'demo' ? 'demo' : 'cache');
+  pill.innerHTML = res.origin === 'live' ? `<i></i><b>Live</b> ${agency}`
+    : res.origin === 'demo' ? `<i></i><b>Demo</b> offline`
+      : `<i></i><b>Cached</b> ${agency}`;
+  pill.title = res.origin === 'live' ? `Live data from ${src().long}. Click to change the source.`
+    : res.origin === 'demo' ? `${agency} could not be reached; showing demonstration data. Click to change the source.`
+      : `Saved copy of ${src().long} data from ${new Date(res.savedAt).toLocaleString()}. Click to change the source.`;
   if (res.note) toast(res.note, 7000);
   renderList();
   if (!state.selected || !state.rows.find((r) => r.des === state.selected.des)) {

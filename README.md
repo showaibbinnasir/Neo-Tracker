@@ -11,6 +11,7 @@ A Windows desktop app that shows asteroids and comets passing close to Earth. It
 - **Path Map**: shows the paths of all loaded objects around Earth from the top, side or front. It includes distance rings, the Moon's orbit and closest-approach markers.
 - **NASA or ESA data**: a top-bar dropdown switches every feature between NASA/JPL and ESA's NEO Coordination Centre (close approaches, orbits and covariance, physical data, risk list, encounter catalogue and ephemerides).
 - **Photos**: save a captioned PNG of the 3D View (P), stamped with the moment shown in the pass.
+- **NASA vs ESA**: compares both agencies' close approaches, orbits, physical data, impact-risk lists and trajectories object by object, with absolute, relative and σ differences and an overall summary; saves as a Markdown report.
 - **Accuracy**: checks every number the app computes (Moon and Earth formulas, closest-approach search, two-body fallback, Monte Carlo) against NASA/JPL, with measured errors.
 - **Uncertainty & impact risk**: JPL Sentry status, and a seeded 2,000-orbit Monte Carlo from JPL's covariance on the Modified Target Plane, checked against JPL's own 3σ range.
 - **Research export**: one folder with results, auto-written methods, BibTeX, and every JPL response used, with URLs, fetch times and SHA-256 checksums.
