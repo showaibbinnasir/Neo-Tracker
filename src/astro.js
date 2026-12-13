@@ -21,6 +21,13 @@ export function fmtUtc(jd, withSeconds = false) {
   return s.slice(0, 10) + ' ' + s.slice(11, withSeconds ? 19 : 16) + ' UTC';
 }
 
+// TDB (the scene's clock, as JPL and ESA give it) to UTC: TT - UTC = leap seconds + 32.184 s.
+const LEAP_JD = [2441317.5, 2441499.5, 2441683.5, 2442048.5, 2442413.5, 2442778.5, 2443144.5, 2443509.5, 2443874.5, 2444239.5, 2444786.5, 2445151.5, 2445516.5, 2446247.5, 2447161.5, 2447892.5, 2448257.5, 2448804.5, 2449169.5, 2449534.5, 2450083.5, 2450630.5, 2451179.5, 2453736.5, 2454832.5, 2456109.5, 2457204.5, 2457754.5];
+export function tdbToUtcJd(jd) {
+  let n = 9; for (const j of LEAP_JD) if (jd >= j) n++;
+  return jd - (n + 32.184) / 86400;
+}
+
 export function fmtDuration(days) {
   const sign = days < 0 ? '-' : '+';
   let s = Math.abs(days) * 86400;

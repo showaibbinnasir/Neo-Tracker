@@ -18,6 +18,10 @@ import { initTopbar, syncTabMenu } from './topbar.js';
 import { riskCardHtml, wireRiskCard } from './risk.js';
 import { initAccuracy, onAccuracyTabShown } from './accuracy.js';
 import { exportResearch } from './research.js';
+import { getSource, setSource, src, onSourceChange, initSource } from './source.js';
+import { mcResults } from './risk.js';
+import { initAccordions, togglePanels } from './accordion.js';
+import { composePhoto, savePhoto } from './photo.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -52,6 +56,19 @@ async function init() {
 
   $$('#tabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
   $('#btn-refresh').addEventListener('click', () => refresh(true));
+  await initSource();
+  $('#sel-source').value = getSource();
+  $('#sel-source').addEventListener('change', (e) => setSource(e.target.value));
+  onSourceChange(() => {
+    $('#sel-source').value = getSource();
+    sourceGen++;
+    state.details.clear(); state.trajs.clear(); mcResults.clear(); pending.det.clear(); pending.traj.clear();
+    state.selected = null;
+    if (state.view) state.view.enc = null;
+    state.paths.setItems([]);
+    toast(`Now showing ${src().long} data.`, 4000);
+    refresh(false);
+  });
   ['#f-days', '#f-ld'].forEach((s) => $(s).addEventListener('change', () => refresh(false)));
   $('#f-sort').addEventListener('change', renderList);
   $('#f-search').addEventListener('input', renderList);
@@ -68,6 +85,8 @@ async function init() {
   initAlerts({ selectByDes, toast });
   initPatternStudy();
   initTopbar();
+  initAccordions();
+  $('#btn-photo').addEventListener('click', takePhoto);
   initAccuracy({ getRows: () => state.rows, getDetails, getTraj });
   for (const id of ['#btn-export-research', '#acc-export']) $(id).addEventListener('click', () => exportResearch(state.rows, toast));
   setInterval(updateStatusbar, 1000); updateStatusbar();
@@ -103,7 +122,8 @@ function updateStatusbar() {
   const now = new Date(); const utc = now.toISOString().slice(11, 19);
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
   set('sb-utc', utc); set('lt-utc', utc); set('lt-jd', nowJd().toFixed(5));
-  set('sb-src', { live: 'JPL live', cache: 'JPL cached', 'stale-cache': 'JPL cached', demo: 'Demo (offline)' }[state.origin] || 'Connecting');
+  const who = getSource() === 'esa' ? 'ESA' : 'JPL';
+  set('sb-src', { live: `${who} live`, cache: `${who} cached`, 'stale-cache': `${who} cached`, demo: 'Demo (offline)' }[state.origin] || 'Connecting');
   const dot = document.getElementById('sb-dot'); if (dot) dot.classList.toggle('demo', state.origin === 'demo');
   set('sb-obj', String(state.rows.length));
   const up = state.rows.filter((r) => r.jd >= nowJd()).sort((a, b) => a.jd - b.jd)[0];
@@ -180,13 +200,13 @@ function setTab(tab) {
 async function refresh(force) {
   const days = Number($('#f-days').value);
   const opts = { daysAhead: Math.abs(days), daysBack: days < 0 ? Math.abs(days) : 0, maxLD: Number($('#f-ld').value), force };
-  $('#list').innerHTML = '<div class="msg">Loading close approaches from NASA/JPL…</div>';
+  $('#list').innerHTML = `<div class="msg">Loading close approaches from ${src().long}…</div>`;
   const res = await loadApproaches(opts);
   state.rows = res.rows;
   state.origin = res.origin;
   const pill = $('#status-pill');
   pill.className = 'pill ' + (res.origin === 'live' ? 'live' : res.origin === 'demo' ? 'demo' : 'cache');
-  pill.textContent = res.origin === 'live' ? 'Live · NASA/JPL'
+  pill.textContent = res.origin === 'live' ? `Live · ${src().short === 'ESA' ? 'ESA NEOCC' : 'NASA/JPL'}`
     : res.origin === 'demo' ? 'DEMO DATA (offline)'
       : `Cached · ${new Date(res.savedAt).toLocaleString()}`;
   if (res.note) toast(res.note, 7000);
@@ -286,11 +306,13 @@ async function select(ap) {
 
 // Each object is fetched once; callers share the same pending promise.
 const pending = { det: new Map(), traj: new Map() };
+let sourceGen = 0; // bumped when the data source changes, so late answers from the old source are dropped
 
 function getDetails(ap) {
   if (state.details.has(ap.des)) return Promise.resolve(state.details.get(ap.des));
   if (!pending.det.has(ap.des)) {
-    pending.det.set(ap.des, loadDetails(ap).then((d) => { state.details.set(ap.des, d); pending.det.delete(ap.des); return d; }));
+    const gen = sourceGen;
+    pending.det.set(ap.des, loadDetails(ap).then((d) => { if (gen === sourceGen) { state.details.set(ap.des, d); pending.det.delete(ap.des); } return d; }));
   }
   return pending.det.get(ap.des);
 }
@@ -298,8 +320,9 @@ function getDetails(ap) {
 function getTraj(ap, det) {
   if (state.trajs.has(ap.des)) return Promise.resolve(state.trajs.get(ap.des));
   if (!pending.traj.has(ap.des)) {
+    const gen = sourceGen;
     pending.traj.set(ap.des, loadTrajectory(ap, det && !det.error ? det : null)
-      .then((t) => { state.trajs.set(ap.des, t); pending.traj.delete(ap.des); return t; }));
+      .then((t) => { if (gen === sourceGen) { state.trajs.set(ap.des, t); pending.traj.delete(ap.des); } return t; }));
   }
   return pending.traj.get(ap.des);
 }
@@ -320,10 +343,11 @@ async function ensure3d(ap) {
   const token = ++loadToken;
   const live = () => token === loadToken && state.selected === ap;
   const cachedAll = state.details.has(ap.des) && state.trajs.has(ap.des);
-  showLoader(ap.name, cachedAll ? 'Building 3D model…' : 'Fetching orbit & physical data (JPL SBDB)…');
+  const S = ap.source === 'esa' ? { orbit: 'ESA NEOCC', traj: 'ESA ephemerides' } : { orbit: 'JPL SBDB', traj: 'JPL Horizons' };
+  showLoader(ap.name, cachedAll ? 'Building 3D model…' : `Fetching orbit & physical data (${S.orbit})…`);
   const det = await getDetails(ap);
   if (!live()) return;
-  if (!state.trajs.has(ap.des)) showLoader(ap.name, 'Fetching trajectory vectors (JPL Horizons)…');
+  if (!state.trajs.has(ap.des)) showLoader(ap.name, `Fetching trajectory (${S.traj})…`);
   const traj = await getTraj(ap, det);
   if (!live()) return;
   showLoader(ap.name, 'Building 3D model & scene…');
@@ -350,7 +374,7 @@ function renderDetails() {
   if (traj) {
     const ca = traj.ca;
     const rd = eclToRaDec(ca.p);
-    const src = { horizons: 'JPL Horizons (geocentric vectors)', kepler: 'Approximate (two-body Kepler)', estimate: 'Rough estimate', demo: 'Synthetic (demo)' }[traj.source];
+    const src = { horizons: 'JPL Horizons (geocentric vectors)', esa: 'ESA NEOCC (sky positions + closest-approach distance)', kepler: 'Approximate (two-body Kepler)', estimate: 'Rough estimate', demo: 'Synthetic (demo)' }[traj.source];
     pos = `<div class="kv">
       <div>Time of closest point</div><div>${fmtUtc(ca.jd, true)}</div>
       <div>Distance from Earth's centre</div><div>${fmtDist(ca.dist)}</div>
@@ -382,7 +406,9 @@ function renderDetails() {
   }
 
   const physRows = Object.entries(phys).map(([k, v]) => `<div>${esc(v.title || k)}</div><div>${esc(v.value)} ${esc(v.units || '')}</div>`).join('');
-  const jplUrl = `https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=${encodeURIComponent(ap.des)}`;
+  const isEsaAp = ap.source === 'esa';
+  const SRC = ap.demo ? { name: 'Demo', list: 'demo data', orbit: 'demo data' } : isEsaAp ? { name: 'ESA', list: 'ESA NEOCC', orbit: 'ESA NEOCC' } : { name: 'JPL', list: 'JPL CAD', orbit: 'JPL SBDB' };
+  const jplUrl = isEsaAp ? `https://neo.ssa.esa.int/search-for-asteroids?sum=1&des=${encodeURIComponent(ap.esaId || ap.des)}` : `https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=${encodeURIComponent(ap.des)}`;
   const now = nowJd();
 
   D.innerHTML = `
@@ -394,29 +420,29 @@ function renderDetails() {
       <div class="d-actions">
         <button class="btn primary" id="go-3d">Open in 3D</button>
         <button class="btn" id="go-path">Show path</button>
-        ${ap.demo ? '' : `<a class="btn" href="${jplUrl}" target="_blank" style="text-decoration:none">JPL page ↗</a>`}
+        ${ap.demo ? '' : `<a class="btn" href="${jplUrl}" target="_blank" style="text-decoration:none">${SRC.name} page ↗</a>`}
       </div>
     </div>
     <div class="big">
-      <div class="stat"><div class="k">Closest approach</div><div class="v" id="countdown">${fmtDuration(ap.jd - now)}</div><div class="s">${fmtUtc(ap.jd)} ± ${esc(ap.tSigma)}</div></div>
+      <div class="stat"><div class="k">Closest approach</div><div class="v" id="countdown">${fmtDuration(ap.jd - now)}</div><div class="s">${fmtUtc(ap.jd)}${ap.timeApprox ? ' (date only)' : ` ± ${esc(ap.tSigma ?? '—')}`}</div></div>
       <div class="stat"><div class="k">Distance</div><div class="v">${ap.distLD.toFixed(3)} LD</div><div class="s">${fmtKm(ap.distKm)} · ${ap.distAu.toFixed(6)} au</div></div>
-      <div class="stat"><div class="k">Speed vs Earth</div><div class="v">${ap.vRel.toFixed(2)} km/s</div><div class="s">${(ap.vRel * 3600).toLocaleString('en-GB', { maximumFractionDigits: 0 })} km/h · v∞ ${ap.vInf.toFixed(2)} km/s</div></div>
+      <div class="stat"><div class="k">Speed vs Earth</div><div class="v">${ap.vRel.toFixed(2)} km/s</div><div class="s">${(ap.vRel * 3600).toLocaleString('en-GB', { maximumFractionDigits: 0 })} km/h · v∞ ${Number.isFinite(ap.vInf) ? ap.vInf.toFixed(2) : '—'} km/s</div></div>
       <div class="stat"><div class="k">Size</div><div class="v">${sizeTxt}</div><div class="s">${sizeSub}</div></div>
     </div>
     <div class="cards">
-      <div class="card"><h3>Close approach (JPL CAD)</h3><div class="kv">
-        <div>Time (TDB ≈ UTC)</div><div>${esc(ap.cd)}</div>
-        <div>Time uncertainty (3σ)</div><div>${esc(ap.tSigma)}</div>
+      <div class="card"><h3>Close approach (${SRC.list})</h3><div class="kv">
+        <div>Time (TDB ≈ UTC)</div><div>${isEsaAp ? fmtUtc(ap.jd, true) : esc(ap.cd)}</div>
+        <div>Time uncertainty${isEsaAp ? ' (1σ)' : ' (3σ)'}</div><div>${esc(ap.tSigma ?? '—')}</div>
         <div>Nominal distance</div><div>${fmtDist(ap.distKm)}</div>
         <div>3σ distance range</div><div>${fmtKm(ap.distMinKm)} – ${fmtKm(ap.distMaxKm)}</div>
         <div>Relative speed</div><div>${ap.vRel.toFixed(3)} km/s</div>
-        <div>Speed without Earth's pull (v∞)</div><div>${ap.vInf.toFixed(3)} km/s</div>
+        <div>Speed without Earth's pull (v∞)</div><div>${Number.isFinite(ap.vInf) ? ap.vInf.toFixed(3) : '—'} km/s${isEsaAp ? ' (computed)' : ''}</div>
         <div>Absolute magnitude H</div><div>${ap.H ?? '—'}</div>
-        <div>Orbit solution</div><div>${esc(ap.orbitId)}</div>
+        ${isEsaAp ? `<div>Brightest during pass</div><div>${ap.maxMag != null ? `mag ${ap.maxMag}` : '—'}</div><div>Close Approach Index</div><div>${ap.cai != null ? ap.cai : '—'}</div>` : `<div>Orbit solution</div><div>${esc(ap.orbitId)}</div>`}
       </div></div>
       <div class="card"><h3>Position at closest approach</h3>${pos}</div>
-      <div class="card"><h3>Orbit (JPL SBDB)</h3>${orbit}</div>
-      <div class="card"><h3>Physical data</h3>${physRows ? `<div class="kv">${physRows}</div>` : '<div class="note">JPL lists no physical parameters for this object. The 3D view uses a procedural shape sized from H.</div>'}</div>
+      <div class="card"><h3>Orbit (${SRC.orbit})</h3>${orbit}</div>
+      <div class="card"><h3>Physical data</h3>${physRows ? `<div class="kv">${physRows}</div>` : `<div class="note">${SRC.name} lists no physical parameters for this object. The 3D view uses a procedural shape sized from H.</div>`}</div>
       ${riskCardHtml(ap)}
     </div>`;
   wireRiskCard(ap, getDetails, getTraj);
@@ -481,6 +507,8 @@ function wire3dControls() {
     if (e.key === '2') $('#cam-mode [data-mode=chase]').click();
     if (e.key === '3') $('#cam-mode [data-mode=cockpit]').click();
     if (e.key === 'c' || e.key === 'C') v.jumpToCA();
+    if (e.key === 'p' || e.key === 'P') takePhoto();
+    if (e.key === 'h' || e.key === 'H') togglePanels();
   });
 }
 
@@ -490,9 +518,28 @@ const HINTS = {
   cockpit: 'You are on the object. Drag to look around · scroll to zoom the lens · "Look at Earth" re-locks on Earth.',
 };
 
+async function takePhoto() {
+  const v = state.view;
+  if (!v || !v.enc || !v.capture) { toast('Open an object in the 3D View first.', 3000); return; }
+  const s = v.state ? v.state() : null;
+  const ap = v.enc.ap;
+  try {
+    const frame = v.capture();
+    const flash = $('#photo-flash'); flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
+    const st = s || {};
+    const { canvas, fileName } = await composePhoto(frame, {
+      name: ap.name, des: ap.des, jd: v.jd, caJd: v.caJd, distKm: st.dist ?? ap.distKm, speedKms: st.speedKms ?? ap.vRel, mode: v.mode,
+      source: ap.source === 'esa' ? 'ESA NEO COORDINATION CENTRE' : ap.demo ? 'DEMO' : 'NASA / JPL',
+    });
+    await savePhoto(canvas, fileName, toast);
+  } catch (err) { toast(`Photo failed: ${err.message}`, 5000); }
+}
+
 function updateHud(s) {
   const H = $('#hud');
-  if (!s.ready) { H.innerHTML = '<div class="muted">Select an object to start.</div>'; return; }
+  const title = $('#hud-title');
+  if (!s.ready) { H.innerHTML = '<div class="muted">Select an object to start.</div>'; if (title) title.textContent = 'Readout'; return; }
+  if (title) title.textContent = `${state.view.enc.ap.name} · ${(s.dist / LD_KM).toFixed(2)} LD`;
   const v = state.view;
   const ap = v.enc.ap;
   const t = v.enc.traj;

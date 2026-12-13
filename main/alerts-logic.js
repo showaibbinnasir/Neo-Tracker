@@ -40,7 +40,7 @@ function decide(prev, rows, now, cfg) {
     notes.push({
       kind: 'summary', des: next ? next.des : null,
       title: watch.length ? `Watching ${watch.length} close approach${watch.length === 1 ? '' : 'es'} within ${cfg.thresholdLD} LD` : `No passes within ${cfg.thresholdLD} LD right now`,
-      body: next ? `Next: ${next.name} · ${line(next, now)}` : 'NEO Tracker will alert you when JPL lists one.',
+      body: next ? `Next: ${next.name} · ${line(next, now)}` : 'NEO Tracker will alert you when a new one is listed.',
     });
     return { notes, state };
   }

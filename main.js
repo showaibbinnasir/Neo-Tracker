@@ -1,6 +1,7 @@
 // Electron main process: window, tray, background alerts, and the IPC bridge to the JPL API client.
 const { app, BrowserWindow, ipcMain, shell, Menu, Tray, nativeImage, Notification, dialog } = require('electron');
 const research = require('./main/research');
+let dataSourceName = () => 'NASA/JPL';
 const path = require('path');
 const fs = require('fs');
 const api = require('./main/api');
@@ -97,6 +98,7 @@ Menu.setApplicationMenu(Menu.buildFromTemplate([
     { type: 'separator' },
     { label: 'JPL Close-Approach Data', click: () => shell.openExternal('https://cneos.jpl.nasa.gov/ca/') },
     { label: 'JPL Horizons', click: () => shell.openExternal('https://ssd.jpl.nasa.gov/horizons/') },
+    { label: 'ESA NEO Coordination Centre', click: () => shell.openExternal('https://neo.ssa.esa.int/') },
   ] },
 ]));
 
@@ -107,6 +109,17 @@ app.whenReady().then(() => {
   ipcMain.handle('sbdb:lookup', (_e, des) => api.sbdbLookup(des));
   ipcMain.handle('sbdb:query', (_e, q) => api.sbdbQuery(q));
   ipcMain.handle('sentry:lookup', (_e, des) => api.sentry(des));
+  ipcMain.handle('photo:save', async (e, { dataUrl, fileName }) => {
+    const win2 = BrowserWindow.fromWebContents(e.sender);
+    const m = /^data:image\/png;base64,(.+)$/.exec(String(dataUrl || ''));
+    if (!m) return { ok: false, error: 'not a PNG image' };
+    const dir = path.join(app.getPath('pictures'), 'NEO Tracker');
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (_) { /* ignore */ }
+    const safe = String(fileName || 'NEO-Tracker.png').replace(/[^A-Za-z0-9._-]+/g, '_');
+    const pick = await dialog.showSaveDialog(win2, { title: 'Save photo', defaultPath: path.join(dir, safe), filters: [{ name: 'PNG image', extensions: ['png'] }] });
+    if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
+    try { fs.writeFileSync(pick.filePath, Buffer.from(m[1], 'base64')); return { ok: true, path: pick.filePath }; } catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
   ipcMain.handle('research:export', async (e, payload) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const pick = await dialog.showOpenDialog(win, { title: 'Choose a folder for the research package', properties: ['openDirectory', 'createDirectory'], defaultPath: app.getPath('documents') });
@@ -135,9 +148,33 @@ app.whenReady().then(() => {
   ipcMain.handle('update:install', () => updater.install());
   ipcMain.handle('update:releases', () => updater.openReleases());
 
+  // Data source: NASA/JPL or ESA NEOCC, shared by the window and the background alerts.
+  const sourceFile = path.join(app.getPath('userData'), 'settings-source.json');
+  let dataSource = 'nasa';
+  try { dataSource = JSON.parse(fs.readFileSync(sourceFile, 'utf8')).source === 'esa' ? 'esa' : 'nasa'; } catch (_) { /* default */ }
+  dataSourceName = () => (dataSource === 'esa' ? 'ESA' : 'NASA/JPL');
+  const sourceApi = { closeApproaches: (o) => (dataSource === 'esa' ? api.esa.closeApproaches(o) : api.closeApproaches(o)), source: () => dataSource };
+  ipcMain.handle('source:get', () => dataSource);
+  ipcMain.handle('source:set', (_e, s) => {
+    const next = s === 'esa' ? 'esa' : 'nasa';
+    if (next !== dataSource) {
+      dataSource = next;
+      try { fs.writeFileSync(sourceFile, JSON.stringify({ source: dataSource })); } catch (_) { /* ignore */ }
+      alerts.rebaseline();
+      refreshTray();
+    }
+    return dataSource;
+  });
+  ipcMain.handle('esa:list', (_e, opts) => api.esa.closeApproaches(opts));
+  ipcMain.handle('esa:object', (_e, des) => api.esa.object(des));
+  ipcMain.handle('esa:ephemeris', (_e, req) => api.esa.ephemeris(req));
+  ipcMain.handle('esa:risk', () => api.esa.riskList());
+  ipcMain.handle('esa:orbits', (_e, ids) => api.esa.orbits(ids));
+  ipcMain.handle('esa:encounters', (_e, opts) => api.esa.encounters(opts));
+
   // Background alerts
   alerts.init({
-    api,
+    api: sourceApi,
     onOpen: (des) => openWindow(des),
     onChange: () => { refreshTray(); if (win && !win.isDestroyed()) win.webContents.send('alerts:status', alerts.status()); },
   });
@@ -179,7 +216,7 @@ function refreshTray() {
     { label: next ? `Next: ${next.name} · ${next.distLD.toFixed(2)} LD · ${inTxt}` : `No passes within ${c.thresholdLD} LD`, enabled: !!next, click: () => next && openWindow(next.des) },
     { type: 'separator' },
     { label: 'Alerts on', type: 'checkbox', checked: c.enabled, click: (m) => { alerts.setConfig({ enabled: m.checked }); refreshTray(); } },
-    { label: 'Check JPL now', enabled: c.enabled, click: () => alerts.check(true) },
+    { label: `Check ${dataSourceName()} now`, enabled: c.enabled, click: () => alerts.check(true) },
     { label: 'Keep running when the window is closed', type: 'checkbox', checked: c.closeToTray, click: (m) => { alerts.setConfig({ closeToTray: m.checked }); refreshTray(); } },
     { label: 'Start with Windows', type: 'checkbox', checked: c.startWithWindows, enabled: app.isPackaged, click: (m) => { alerts.setConfig({ startWithWindows: m.checked }); applyLoginItem(); refreshTray(); } },
     { type: 'separator' },

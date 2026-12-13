@@ -32,10 +32,13 @@ using NASA/JPL's public APIs, and shows each pass as:
 | R14 | Alerts: background JPL check (1–24 h) in the main process; Windows notifications for new passes within a threshold, revisions (>15 % distance or >1 h time), and reminders 24 h and 1 h before; history and watch list in the UI. |
 | R16 | Background sky from a real star catalogue (Hipparcos/XHIP to mag 8) in the ecliptic J2000 frame, with B–V colours, Milky Way, optional IAU constellation figures and bright-star names; magnitude limit per graphics preset. |
 | R17 | Milky Way image from NASA SVS Deep Star Maps 2020 (Gaia DR2), catalogue stars removed, sized by graphics preset; Galactic centre camera button. |
-| R18 | Top bar fits any window width: secondary actions in one Menu dropdown; tabs fold into a dropdown below 1240 px; window controls never hidden. |
+| R18 | Top bar fits any window width: secondary actions in one Menu dropdown; tabs fold into a dropdown below 1340 px; window controls never hidden. |
 | R19 | Accuracy tab: compare the app's Moon and Earth formulas, closest-approach search, two-body fallback and Monte Carlo against JPL Horizons/CAD; live or bundled JPL reference data. |
 | R20 | Uncertainty: seeded Monte Carlo (2,000 clones) from SBDB covariance (full precision), mapped to the Modified Target Plane, compared with CAD 3σ; JPL Sentry impact risk. |
 | R21 | Research export: results, methods, BibTeX, raw JPL responses with provenance (URL, fetch time, SHA-256) and a checksum manifest. |
+| R22 | Data source switch: NASA/JPL or ESA NEOCC for every feature and for background alerts; ESA trajectories rebuilt from ESA directions plus ESA closest-approach distance and time (fitted hyperbola). |
+| R23 | 3D panels collapsible (accordion) with remembered state; H toggles both. |
+| R24 | Photo capture of the 3D View with app name, logo, object, source and the scene's UTC moment; saved through a Save dialog. |
 | R15 | Background running: tray icon and menu, close-to-tray, single instance, optional start with Windows (hidden, `--background`). |
 
 ## 3. Data sources (no API key needed)

@@ -31,17 +31,17 @@ export function initAlerts({ selectByDes, toast }) {
       <div class="al-status">${c.enabled
         ? `<i class="dot"></i>Watching <b>${n}</b> pass${n === 1 ? '' : 'es'} within <b>${c.thresholdLD} LD</b>${st.lastCheck ? ` · checked ${ago(st.lastCheck)}` : ''}${st.nextCheck ? ` · next ${new Date(st.nextCheck).toTimeString().slice(0, 5)}` : ''}`
         : '<i class="dot off"></i>Alerts are off'}</div>
-      ${st.lastError ? `<div class="al-err">Could not reach NASA/JPL, will retry (${esc(st.lastError)})</div>` : ''}
+      ${st.lastError ? `<div class="al-err">Could not reach ${esc(st.sourceName || 'the data source')}, will retry (${esc(st.lastError)})</div>` : ''}
       ${!st.supported ? '<div class="al-err">Windows notifications are not available on this system.</div>' : ''}
 
       <label class="chk al-row"><input type="checkbox" data-k="enabled" ${c.enabled ? 'checked' : ''}> Alerts on</label>
       <div class="al-grid">
         <label>Alert me when a pass is within</label>
         <select data-k="thresholdLD">${opt([0.25, 0.5, 1, 2, 5, 10], c.thresholdLD, (v) => `${v} LD (${Math.round(v * 384400).toLocaleString('en-GB')} km)`)}</select>
-        <label>Check NASA/JPL every</label>
+        <label>Check ${esc(st.sourceName || 'NASA/JPL')} every</label>
         <select data-k="intervalHours">${opt([1, 3, 6, 12, 24], c.intervalHours, (v) => `${v} h`)}</select>
       </div>
-      <label class="chk al-row"><input type="checkbox" data-k="notifyRevisions" ${c.notifyRevisions ? 'checked' : ''}> Tell me when JPL revises a pass (distance or time)</label>
+      <label class="chk al-row"><input type="checkbox" data-k="notifyRevisions" ${c.notifyRevisions ? 'checked' : ''}> Tell me when ${esc(st.sourceName || 'the source')} revises a pass (distance or time)</label>
       <label class="chk al-row"><input type="checkbox" data-k="remind24h" ${c.remind24h ? 'checked' : ''}> Remind me 24 hours before</label>
       <label class="chk al-row"><input type="checkbox" data-k="remind1h" ${c.remind1h ? 'checked' : ''}> Remind me when it is passing (within the hour)</label>
 

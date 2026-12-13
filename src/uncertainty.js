@@ -13,7 +13,8 @@
 // and the encounter is treated as a straight line, so very slow or very deep encounters are approximate.
 import { AU_KM, EARTH_R, DAY_S, stateFromElements, vadd, vsub, vscale, vdot, vlen, vnorm, vcross, rng } from './astro.js';
 
-const NAME = { e: 'e', q: 'q', tp: 'tp', node: 'om', om: 'om', peri: 'w', w: 'w', i: 'i' };
+// JPL's covariance is in (e, q, tp, node, peri, i); ESA's in (a, e, i, node, peri, M) at its epoch.
+const NAME = { e: 'e', q: 'q', tp: 'tp', node: 'om', om: 'om', peri: 'w', w: 'w', i: 'i', a: 'a', M: 'ma', ma: 'ma' };
 const GM_EARTH = 398600.4418;
 
 export function cholesky(M) {
@@ -36,9 +37,10 @@ export function gaussian(rand) {
 export function nominalFromCov(cov, fallback) {
   const src = cov.elements || fallback;
   const el = {};
-  for (const l of cov.labels.slice(0, 6)) { const k = NAME[l]; el[k] = Number(src[k] ?? src[l]); }
-  if ([el.e, el.q, el.tp, el.om, el.w, el.i].some((v) => !isFinite(v))) throw new Error('Covariance elements incomplete');
-  return el; // uses tp, so no epoch/ma needed
+  for (const l of cov.labels.slice(0, 6)) { const k = NAME[l]; if (!k) throw new Error(`Unknown covariance element ${l}`); el[k] = Number(src[k] ?? src[l]); }
+  if ('ma' in el) el.epoch = cov.epoch; // mean anomaly is tied to the covariance epoch
+  if (Object.values(el).some((v) => !isFinite(v))) throw new Error('Covariance elements incomplete');
+  return el;
 }
 
 export function sampleClones(cov, nominal, n, seed = 'mc') {

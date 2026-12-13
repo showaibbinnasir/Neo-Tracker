@@ -2,6 +2,21 @@
 
 Each release's notes are taken from its section below, shown on the GitHub Release page and inside the app's update panel.
 
+## v2.1.0: ESA data, collapsible 3D panels, photos
+- **Choose NASA or ESA data.** A new **Data** dropdown in the top bar switches the whole app between NASA/JPL and the **ESA NEO Coordination Centre**. The choice applies to every feature and is remembered, and background alerts follow it.
+  - **List and details:** ESA's close-approach lists (within 0.05 au: next year and past 30 days), each pass refined with ESA's exact time, minimum possible distance and uncertainty.
+  - **Orbit and physical data:** ESA's orbits with covariance and its physical properties.
+  - **Risk:** ESA's risk list in place of JPL Sentry.
+  - **Pattern Study:** ESA's catalogue of computed Earth encounters, with orbits and sizes from ESA's catalogue of all near-Earth asteroids. ESA publishes no discovery dates, so the warning-time test is left out.
+  - **Monte Carlo:** runs on ESA's covariance and is checked against ESA's own 3σ range.
+  - **Research export:** includes the ESA data, methods and references.
+  - **3D View and Path Map:** ESA's ephemeris service gives distances to only 0.001 au, so the app rebuilds each path from ESA's precise sky positions and ESA's exact closest-approach distance and time. For 2024 MK this matches ESA's directions to 0.97″ and lies 29–39 km from JPL's path.
+  - **Accuracy:** in ESA mode the tab checks the rebuilt paths, ESA's two-body fallback and the Monte Carlo against ESA. The Moon and Earth checks still use JPL, because ESA publishes no planet positions.
+- **Collapsible 3D panels.** The readout panel and View controls each open and close from their headers. View controls is split into Camera, Sky & labels, Object model and Graphics sections. Press **H** to hide or show both panels.
+- **Take photo** (Camera section, or **P**): saves a PNG of the view with the NEO Tracker name and logo, the object, the data source, its distance and speed, and the date and time of the moment shown in the pass (the scene's own clock, not the computer's). Photos go to Pictures › NEO Tracker by default.
+- The top bar fits the new dropdown at every window size; the tabs fold into a dropdown below 1,340 px.
+- 51 automated tests, including ESA parsers and checks on real ESA data for 2024 MK.
+
 ## v2.0.0: research tools
 - **New Accuracy tab.** Checks every number the app calculates itself against NASA/JPL, live or from built-in JPL reference data:
   - Moon formula vs JPL Horizons: typically about 270 km off, at most about 550 km (3 arcminutes).

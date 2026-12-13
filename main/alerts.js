@@ -112,16 +112,21 @@ function status() {
     nextCheck: cfg.enabled && st.lastCheck ? st.lastCheck + cfg.intervalHours * 3600e3 : null,
     watching: watching().map((r) => ({ des: r.des, name: r.name, jd: r.jd, distLD: r.distLD })), checking,
     supported: Notification.isSupported(),
+    sourceName: api && api.source && api.source() === 'esa' ? 'ESA NEOCC' : 'NASA/JPL',
   };
 }
 
 function test() {
   const w = watching()[0];
-  notify({ kind: 'test', des: w ? w.des : null, title: 'NEO Tracker alerts are on', body: w ? `Next within ${cfg.thresholdLD} LD: ${w.name}. You will be notified about new and revised passes.` : `You will be notified when JPL lists a pass within ${cfg.thresholdLD} LD.` });
+  notify({ kind: 'test', des: w ? w.des : null, title: 'NEO Tracker alerts are on', body: w ? `Next within ${cfg.thresholdLD} LD: ${w.name}. You will be notified about new and revised passes.` : `You will be notified when ${api && api.source && api.source() === 'esa' ? 'ESA' : 'JPL'} lists a pass within ${cfg.thresholdLD} LD.` });
   saveState(); onChange();
   return status();
 }
 
 const config = () => ({ ...cfg });
 
-module.exports = { init, check, status, setConfig, test, config, watching };
+// The data source changed (NASA <-> ESA): designations and figures differ slightly, so start a fresh
+// baseline instead of reporting every pass as revised.
+function rebaseline() { st.initialized = false; st.seen = {}; if (cfg.enabled) check(true); }
+
+module.exports = { init, check, status, setConfig, test, config, watching, rebaseline };

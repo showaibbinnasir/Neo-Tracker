@@ -4,6 +4,7 @@
 import { AU_KM, LD_KM, moonGeo, sunDirection, vnorm, vdot, DEG, jdToDate, nowJd } from './astro.js';
 import { estimateDiameterKm } from './data.js';
 import SNAPSHOT from './pattern-snapshot.js';
+import { getSource, onSourceChange } from './source.js';
 
 const api = () => window.neoApi;
 const $ = (s, r = document) => r.querySelector(s);
@@ -150,6 +151,26 @@ async function sbdbOrbits(desList, onProgress) {
   return out;
 }
 
+// ESA: every computed Earth encounter (close_encounter2.txt), orbits and H from ESA's NEA catalogue.
+// ESA publishes no discovery dates, so the warning-time test is left out.
+async function loadLiveEsa(windowDays, maxLD, status) {
+  status('Fetching close encounters from ESA (large file, first time only)…');
+  const enc = await api().esa.encounters({ daysBack: windowDays, daysAhead: 0, maxLD });
+  if (!enc.ok) throw new Error(enc.error);
+  const now = nowJd();
+  const mu = 398600.4418;
+  const passes = enc.data.rows.filter((p) => p.jd <= now).map((p) => {
+    const dKm = p.dist * AU_KM, v = Number(p.v_rel);
+    return { des: p.des, jd: p.jd, dist: p.dist, v_inf: Number.isFinite(v) ? Math.sqrt(Math.max(0, v * v - (2 * mu) / dKm)) : NaN, h: null };
+  });
+  status(`Looking up ${passes.length} orbits in ESA's NEA catalogue…`);
+  const orb = await api().esa.orbits([...new Set(passes.map((p) => p.des))]);
+  if (!orb.ok) throw new Error(orb.error);
+  const byDes = new Map(orb.data.rows.map((o) => [o.pdes, o]));
+  for (const p of passes) { const o = byDes.get(p.des); if (o && o.h != null) p.h = o.h; }
+  return { passes, orbits: orb.data.rows, pop: orb.data.population, startJd: now - windowDays, endJd: now, origin: enc.origin, savedAt: enc.savedAt, agency: 'ESA' };
+}
+
 async function loadLive(windowDays, maxLD, status) {
   status('Fetching close approaches from JPL…');
   const cad = await api().closeApproaches({ daysBack: windowDays, daysAhead: 1, maxLD, limit: 5000 });
@@ -240,7 +261,7 @@ function render(R, meta) {
     const o = R.orbit;
     out.push(card('Orbit type', 'physics', compare(o.cls),
       `Amors never cross inside Earth’s orbit, so they rarely get within 1 LD; Apollos and Atens cross it. This is geometry, not luck.`,
-      `${o.m} orbits from JPL SBDB`));
+      `${o.m} orbits from ${getSource() === 'esa' && meta.startsWith('live ESA') ? 'ESA\'s NEA catalogue' : 'JPL SBDB'}`));
     out.push(card('Orbit tilt', o.tilt.p < 0.05 ? 'physics' : 'chance', compare([{ name: 'Tilt < 5°', share: o.tilt.share, popShare: o.tilt.popShare }, ...(o.ecc ? [{ name: 'e < 0.4', share: o.ecc.share, popShare: o.ecc.popShare }] : [])]),
       o.tilt.p < 0.05 ? 'Close passers mostly orbit nearly flat to Earth’s orbit. A flat orbit stays near Earth’s path for longer, so encounters are much more likely.' : 'Tilt makes no clear difference here.',
       `tilt: z = ${o.tilt.z.toFixed(1)}, ${fmtP(o.tilt.p)}${o.ecc ? ` · eccentricity: ${fmtP(o.ecc.p)}${o.ecc.p >= 0.05 ? ' (no difference)' : ''}` : ''}`));
@@ -268,13 +289,15 @@ export async function runPatternStudy(force) {
   $('#ps-run').disabled = true;
   try {
     let d, meta;
-    if (src === 'live' && api() && api().sbdbQuery) {
+    const esaMode = getSource() === 'esa';
+    const who = esaMode ? 'ESA' : 'JPL';
+    if (src === 'live' && api() && (esaMode ? api().esa : api().sbdbQuery)) {
       try {
-        d = await loadLive(windowDays, maxLD, status);
-        meta = `live JPL data, ${windowDays >= 365 ? `${Math.round(windowDays / 365)} yr` : `${Math.round(windowDays / 30)} months`} to today${d.origin !== 'live' ? ` (cached ${new Date(d.savedAt).toLocaleString()})` : ''}`;
+        d = esaMode ? await loadLiveEsa(windowDays, maxLD, status) : await loadLive(windowDays, maxLD, status);
+        meta = `live ${who} data, ${windowDays >= 365 ? `${Math.round(windowDays / 365)} yr` : `${Math.round(windowDays / 30)} months`} to today${d.origin !== 'live' ? ` (cached ${new Date(d.savedAt).toLocaleString()})` : ''}${esaMode ? '; ESA publishes no discovery dates, so warning time is not tested' : ''}`;
       } catch (e) {
         d = loadSnapshot(Math.min(maxLD, 1));
-        meta = `offline snapshot (JPL, ${SNAPSHOT.fetched}) because JPL could not be reached: ${esc(e.message)}`;
+        meta = `offline snapshot (JPL, ${SNAPSHOT.fetched}) because ${who} could not be reached: ${esc(e.message)}`;
       }
     } else { d = loadSnapshot(Math.min(maxLD, 1)); meta = `built-in JPL snapshot, year to ${SNAPSHOT.fetched}${maxLD > 1 ? ' (limited to 1 LD)' : ''}`; }
     status('Running tests…');
@@ -292,3 +315,5 @@ export function initPatternStudy() {
 }
 let started = false;
 export function onPatternTabShown() { if (!started) { started = true; runPatternStudy(); } }
+// A new data source invalidates the last study; rerun next time the tab is shown.
+onSourceChange(() => { started = false; lastPattern = null; const el = document.getElementById('ps-results'); if (el) el.innerHTML = ''; const sm = document.getElementById('ps-summary'); if (sm) sm.innerHTML = ''; if (document.getElementById('tab-pattern')?.classList.contains('active')) onPatternTabShown(); });

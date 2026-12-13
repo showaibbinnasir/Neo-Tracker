@@ -6,7 +6,17 @@ contextBridge.exposeInMainWorld('neoApi', {
   sbdbLookup: (des) => ipcRenderer.invoke('sbdb:lookup', des),
   sbdbQuery: (q) => ipcRenderer.invoke('sbdb:query', q),
   sentry: (des) => ipcRenderer.invoke('sentry:lookup', des),
+  source: { get: () => ipcRenderer.invoke('source:get'), set: (s) => ipcRenderer.invoke('source:set', s) },
+  esa: {
+    closeApproaches: (opts) => ipcRenderer.invoke('esa:list', opts),
+    object: (des) => ipcRenderer.invoke('esa:object', des),
+    ephemeris: (req) => ipcRenderer.invoke('esa:ephemeris', req),
+    riskList: () => ipcRenderer.invoke('esa:risk'),
+    orbits: (ids) => ipcRenderer.invoke('esa:orbits', ids),
+    encounters: (opts) => ipcRenderer.invoke('esa:encounters', opts),
+  },
   exportResearch: (payload) => ipcRenderer.invoke('research:export', payload),
+  savePhoto: (req) => ipcRenderer.invoke('photo:save', req),
   horizonsVectors: (req) => ipcRenderer.invoke('horizons:vectors', req),
   clearCache: () => ipcRenderer.invoke('cache:clear'),
   win: {

@@ -15,7 +15,10 @@ const SBDB_QUERY_URL = 'https://ssd-api.jpl.nasa.gov/sbdb_query.api';
 const SENTRY_URL = 'https://ssd-api.jpl.nasa.gov/sentry.api';
 
 const HOUR = 3600e3;
-const TTL = { cad: 3 * HOUR, sbdb: 7 * 24 * HOUR, horizons: 7 * 24 * HOUR, sbdbq: 7 * 24 * HOUR, sentry: 24 * HOUR };
+const TTL = {
+  cad: 3 * HOUR, sbdb: 7 * 24 * HOUR, horizons: 7 * 24 * HOUR, sbdbq: 7 * 24 * HOUR, sentry: 24 * HOUR,
+  esalist: 6 * HOUR, esaobj: 24 * HOUR, esaeph: 7 * 24 * HOUR, esarisk: 24 * HOUR, esacat: 7 * 24 * HOUR, esaenc: 24 * HOUR,
+};
 
 let cacheDir = null;
 
@@ -56,6 +59,17 @@ async function httpJson(url) {
     try { json = JSON.parse(text); } catch (_) { throw new Error(`Bad response (${res.status}): ${text.slice(0, 200)}`); }
     if (!res.ok) throw new Error(json.message || json.error || `HTTP ${res.status}`);
     return json;
+  } finally { clearTimeout(t); }
+}
+
+async function httpText(url, timeoutMs = 60e3) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await netFetch(url, { signal: ctrl.signal, headers: { 'User-Agent': 'NEO-Tracker/2.1' } });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 160)}`);
+    return text;
   } finally { clearTimeout(t); }
 }
 
@@ -253,3 +267,241 @@ function horizonsVectors(req) {
 }
 
 module.exports = { init, closeApproaches, sbdbLookup, sbdbQuery, horizonsVectors, sentry, clearCache, provenanceLog, cachedData, _test: { parseVectors, horizonsCommand, jdToCal, parseCovariance } };
+
+
+// =====================================================================================================
+// ESA NEO Coordination Centre (https://neo.ssa.esa.int/computer-access). Plain-text products, parsed by
+// main/esa-parse.js and returned in the same shapes as the NASA/JPL functions above.
+// =====================================================================================================
+const esa = require('./esa-parse');
+const ESA = 'https://neo.ssa.esa.int/PSDB-portlet/';
+const esaFile = (f) => `${ESA}download?file=${encodeURIComponent(f).replace(/%2B/g, '+')}`;
+const LD_KM = 384400;
+
+function esaText(kind, url, force) {
+  return cached(kind, url, async () => {
+    const text = await httpText(url, 90e3);
+    if (/Required .* (file )?is not available|Error accessing/i.test(text.slice(0, 300))) throw new Error('not available at ESA');
+    return { text };
+  }, force);
+}
+
+// Upcoming (next year) and recent (past 30 days) lists, within 0.05 au, merged.
+async function esaLists(force) {
+  const [up, rec] = await Promise.all([esaText('esalist', esaFile('esa_upcoming_close_app'), force), esaText('esalist', esaFile('esa_recent_close_app'), force)]);
+  if (!up.ok && !rec.ok) return up;
+  const rows = [];
+  const seen = new Set();
+  for (const r of [rec, up]) {
+    if (!r.ok) continue;
+    for (const row of esa.parseCloseList(r.data.text).rows) {
+      const key = `${row.id}|${row.date}`;
+      if (!seen.has(key)) { seen.add(key); rows.push(row); }
+    }
+  }
+  const origin = [up, rec].some((r) => r.ok && r.origin === 'live') ? 'live' : (up.ok ? up.origin : rec.origin);
+  return { ok: true, origin, savedAt: Math.min(up.ok ? up.savedAt : Infinity, rec.ok ? rec.savedAt : Infinity), rows, partial: !(up.ok && rec.ok) };
+}
+
+function esaClolin(id) { return esaText('esaobj', esaFile(`${id}.clolin`)); }
+
+const fmtTimeSigma = (days) => {
+  if (!Number.isFinite(days)) return null;
+  const m = days * 1440;
+  if (m < 1) return '< 00:01';
+  const h = Math.floor(m / 60), mm = Math.round(m % 60);
+  return `${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+};
+
+// Close approaches in a window, in CAD's row shape. Each pass is refined with its <id>.clolin entry
+// (exact time, its uncertainty, minimum possible distance) where ESA has one.
+async function esaCloseApproaches(opts = {}) {
+  const lists = await esaLists(opts.force);
+  if (!lists.ok) return lists;
+  const nowJd = Date.now() / 86400e3 + 2440587.5;
+  const lo = nowJd - (opts.daysBack || 0), hi = nowJd + Math.max(1, opts.daysAhead || 60);
+  const maxKm = (opts.maxLD || 20) * LD_KM;
+  const picked = lists.rows.filter((r) => r.jd >= lo - 1 && r.jd <= hi + 1 && r.distKm <= maxKm).slice(0, 400);
+  // Refine with clolin, a few at a time.
+  const queue = picked.slice();
+  const work = async () => {
+    while (queue.length) {
+      const r = queue.shift();
+      const c = await esaClolin(r.id);
+      if (!c.ok) continue;
+      const hits = esa.parseClolin(c.data.text).filter((x) => x.body === 'EARTH');
+      const best = hits.sort((a, b) => Math.abs(a.jd - r.jd) - Math.abs(b.jd - r.jd))[0];
+      if (best && Math.abs(best.jd - r.jd) < 2) r.clo = best;
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, work));
+  const rows = picked.filter((r) => (r.clo ? r.clo.jd : r.jd) >= lo && (r.clo ? r.clo.jd : r.jd) <= hi).map((r) => {
+    const c = r.clo;
+    const distAu = c ? c.nomAu : r.distAu;
+    const v = r.vRel;
+    const vInf = Number.isFinite(v) ? Math.sqrt(Math.max(0, v * v - (2 * 398600.4418) / (distAu * esa.AU_KM))) : null;
+    return {
+      des: r.des, esaId: r.id, fullname: r.fullname, source: 'esa',
+      jd: c ? c.jd : r.jd, cd: r.date, timeApprox: !c && !r.timeKnown,
+      dist: distAu,
+      dist_min: c ? c.minAu : distAu,
+      dist_max: c ? c.nomAu + (c.nomAu - c.minAu) : distAu,
+      v_rel: v, v_inf: vInf,
+      t_sigma_f: c ? fmtTimeSigma(c.timeUncertDays) : null,
+      h: r.h,
+      diameter: r.diameterM != null && !r.diameterEstimated ? r.diameterM / 1000 : null,
+      maxMag: r.maxMag, cai: r.cai,
+    };
+  }).sort((a, b) => a.jd - b.jd);
+  return { ok: true, origin: lists.origin, savedAt: lists.savedAt, data: { count: rows.length, rows }, warning: lists.partial ? 'One of ESA\'s close-approach lists could not be loaded.' : undefined };
+}
+
+async function esaRiskList() {
+  const r = await esaText('esarisk', esaFile('esa_risk_list'));
+  if (!r.ok) return r;
+  return { ...r, data: { rows: esa.parseRiskList(r.data.text) } };
+}
+
+// One object: orbit (.ke1 near today, .ke0 mid-arc) with covariance, physical properties, close approaches,
+// and its risk-list entry. Returned in SBDB's shape (plus covariances[] and esa extras).
+async function esaObject(des) {
+  const id = esa.compact(des);
+  const [k1, k0, ph, cl, risk] = await Promise.all([
+    esaText('esaobj', esaFile(`${id}.ke1`)), esaText('esaobj', esaFile(`${id}.ke0`)),
+    esaText('esaobj', esaFile(`${id}.phypro`)), esaClolin(id), esaRiskList(),
+  ]);
+  if (!k1.ok && !k0.ok) return { ok: false, error: `ESA has no orbit for ${des} (${k1.error || 'not found'})` };
+  const o1 = k1.ok ? esa.parseOef(k1.data.text) : null, o0 = k0.ok ? esa.parseOef(k0.data.text) : null;
+  const o = o1 || o0;
+  if (!o) return { ok: false, error: 'ESA orbit file could not be read' };
+  const el = o.elements;
+  const sig = (k) => (o.covariance ? Math.sqrt(o.covariance.matrix[k][k]) : null);
+  const elementList = [
+    ['e', 'e', 'eccentricity', el.e, '', sig(1)], ['a', 'a', 'semi-major axis', el.a, 'au', sig(0)], ['q', 'q', 'perihelion distance', el.q, 'au', null],
+    ['i', 'i', 'inclination; angle with respect to x-y ecliptic plane', el.i, 'deg', sig(2)], ['om', 'node', 'longitude of the ascending node', el.om, 'deg', sig(3)],
+    ['w', 'peri', 'argument of perihelion', el.w, 'deg', sig(4)], ['ma', 'M', 'mean anomaly', el.ma, 'deg', sig(5)],
+    ['ad', 'Q', 'aphelion distance', el.ad, 'au', null], ['per', 'P', 'sidereal orbital period', el.per, 'd', null],
+  ].filter((r) => Number.isFinite(r[3])).map(([name, label, title, value, units, sigma]) => ({ name, label, title, value: String(value), units, sigma: sigma != null ? String(sigma) : null }));
+  const phys = {};
+  const ESA_PHYS = { 'Rotation period': 'rot_per', Albedo: 'albedo', Diameter: 'diameter', Taxonomy: 'spec_T', 'Absolute magnitude': 'H', 'Slope parameter': 'G', Amplitude: 'lc_amp', Quality: 'rot_qual', 'Rotation direction': 'rot_dir' };
+  if (ph.ok) {
+    for (const p of esa.parsePhypro(ph.data.text).props) {
+      if (!p.value || p.value === '-') continue;
+      const key = ESA_PHYS[p.name] || p.name.replace(/\s+/g, '_').toLowerCase();
+      if (phys[key]) continue;
+      let value = p.value.replace(/\*+$/, '');
+      let units = p.unit;
+      if (key === 'diameter' && /^m$/i.test(units) && Number.isFinite(Number(value))) { value = String(Number(value) / 1000); units = 'km'; }
+      if (key === 'diameter' && /-/.test(value)) continue; // a range estimated from H, not a measurement
+      phys[key] = { value, units, title: p.name + (p.source ? ` (${p.source})` : '') };
+    }
+  }
+  const covariances = [o1 && o1.covariance, o0 && o0.covariance].filter(Boolean);
+  const riskRow = risk.ok ? risk.data.rows.find((r) => r.id === id) : null;
+  const cls = esa.neoClass(el.a, el.e);
+  const CLASS_NAMES = { APO: 'Apollo', ATE: 'Aten', AMO: 'Amor', IEO: 'Atira' };
+  return {
+    ok: true, origin: k1.ok ? k1.origin : k0.origin, savedAt: k1.ok ? k1.savedAt : k0.savedAt,
+    data: {
+      source: 'esa', esaId: id, fullname: des, shortname: des, des, kind: 'an', neo: true, pha: !!o.pha,
+      orbitClass: { code: cls, name: o.orbType || CLASS_NAMES[cls] || cls },
+      orbit: {
+        epoch: el.epoch, moid: o.moid, firstObs: null, lastObs: null, nObs: null,
+        conditionCode: o.uPar != null ? String(o.uPar) : null, elements: el, elementList,
+      },
+      phys, covariance: covariances[0] || null, covariances,
+      esa: { orbitMidArc: o0 ? o0.elements : null, clolin: cl.ok ? esa.parseClolin(cl.data.text) : [], risk: risk.ok ? (riskRow || { listed: false }) : null, H: o.H, G: o.G },
+    },
+  };
+}
+
+// Geocentric sky positions from ESA's ephemeris service (UTC times, RA/Dec in degrees). The distance
+// column has only 3 decimals in au, so the renderer combines these directions with ESA's exact
+// closest-approach distance and time (src/data.js, esaTrajectory).
+async function esaEphemeris({ des, startJd, stopJd, stepMinutes = 30 }) {
+  const id = esa.compact(des);
+  const iso = (jd) => new Date((esa.tdbToUtc(jd) - 2440587.5) * 86400e3).toISOString().slice(0, 16) + 'Z';
+  const attempt = (step) => {
+    const url = `${ESA}ephemerides?des=${encodeURIComponent(id)}&oc=500&t0=${iso(startJd)}&t1=${iso(stopJd)}&ti=${step}&tiu=minutes`;
+    return cached('esaeph', url, async () => {
+      const text = await httpText(url, 90e3);
+      const rows = esa.parseEphemerides(text);
+      if (rows.length < 5) throw new Error(text.trim().split('\n')[0].slice(0, 160) || 'no ephemeris rows');
+      return { rows };
+    });
+  };
+  let r = await attempt(stepMinutes);
+  if (!r.ok) r = await attempt(stepMinutes * 2);
+  return r;
+}
+
+// NEA catalogue (all near-Earth asteroids, Keplerian elements): population counts and per-object orbits.
+async function esaCatalogue() {
+  const r = await esaText('esacat', esaFile('neo_kc.cat'));
+  if (!r.ok) return r;
+  const rows = esa.parseCatalogue(r.data.text);
+  const count = (f) => rows.filter(f).length;
+  const cls = (x) => esa.neoClass(x.a, x.e);
+  return {
+    ...r,
+    data: {
+      population: { total: rows.length, APO: count((x) => cls(x) === 'APO'), ATE: count((x) => cls(x) === 'ATE'), AMO: count((x) => cls(x) === 'AMO'), i_lt_5: count((x) => x.i < 5), 'e_lt_0.4': count((x) => x.e < 0.4) },
+      lookup: rows,
+    },
+  };
+}
+async function esaOrbits(ids) {
+  const c = await esaCatalogue();
+  if (!c.ok) return c;
+  const want = new Set(ids.map(esa.compact));
+  const rows = c.data.lookup.filter((x) => want.has(x.id)).map((x) => ({ pdes: esa.pretty(x.id), class: esa.neoClass(x.a, x.e), a: x.a, e: x.e, i: x.i, h: Number.isFinite(x.H) ? x.H : null, moid: null, first_obs: null }));
+  return { ok: true, origin: c.origin, savedAt: c.savedAt, data: { rows, population: c.data.population } };
+}
+
+// Every computed Earth encounter within 0.2 au from 1950 to +100 years (close_encounter2.txt). The file
+// is large, so it is streamed, filtered to Earth and the requested window, and only the result is cached.
+async function esaEncounters({ daysBack = 365, daysAhead = 0, maxLD = 1, force } = {}) {
+  const nowJd = Date.now() / 86400e3 + 2440587.5;
+  const lo = nowJd - daysBack, hi = nowJd + daysAhead, maxAu = (maxLD * LD_KM) / esa.AU_KM;
+  const url = esaFile('close_encounter2.txt');
+  const key = `${url}#earth&${Math.floor(lo)}&${Math.floor(hi)}&${maxLD}`;
+  return cached('esaenc', key, async () => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 300e3);
+    try {
+      const res = await netFetch(url, { signal: ctrl.signal, headers: { 'User-Agent': 'NEO-Tracker/2.1' } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '', header = null;
+      const rows = [];
+      const handle = (line) => {
+        const f = line.split('|').map((x) => x.trim());
+        if (f.length < 6) return;
+        if (!header) { if (/name/i.test(f[0]) && f.some((x) => /planet/i.test(x))) header = f.map((x) => x.toLowerCase()); return; }
+        const col = (re) => header.findIndex((h) => re.test(h));
+        const iP = col(/planet/), iD = col(/^date/), iDist = col(/^distance$/), iMin = col(/minimum/), iVel = col(/velocity/), iMag = col(/mag/), iTu = col(/time uncert/);
+        if (!/earth/i.test(f[iP] || '')) return;
+        const dm = /^(\d{4})\/(\d{2})\/(\d{2}(?:\.\d+)?)/.exec(f[iD] || '');
+        if (!dm) return;
+        const jdUtc = esa.calToJd(+dm[1], +dm[2], +dm[3]);
+        const jd = esa.utcToTdb(jdUtc);
+        const dist = Number(f[iDist]);
+        if (!(jd >= lo && jd <= hi && dist <= maxAu)) return;
+        rows.push({ des: esa.pretty(f[0]), esaId: f[0], jd, dist, dist_min: iMin >= 0 ? Number(f[iMin]) : dist, v_rel: iVel >= 0 ? Number(f[iVel]) : null, maxMag: iMag >= 0 ? Number(f[iMag]) : null, timeUncertDays: iTu >= 0 ? Number(f[iTu]) : null });
+      };
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf('\n')) >= 0) { handle(buf.slice(0, nl)); buf = buf.slice(nl + 1); }
+      }
+      if (buf) handle(buf);
+      if (!header) throw new Error('unexpected file format');
+      return { rows };
+    } finally { clearTimeout(t); }
+  }, force);
+}
+
+module.exports.esa = { closeApproaches: esaCloseApproaches, object: esaObject, ephemeris: esaEphemeris, riskList: esaRiskList, orbits: esaOrbits, encounters: esaEncounters, catalogue: esaCatalogue };

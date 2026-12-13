@@ -453,6 +453,31 @@ export class View3D {
     this._updateLabels();
   }
 
+  // Photo: render one frame and copy it at once (the drawing buffer is only valid until the browser
+  // composites), then draw the visible on-screen labels over it at the same scale.
+  capture() {
+    this._render(0);
+    const srcCv = this.renderer.domElement;
+    const out = document.createElement('canvas');
+    out.width = srcCv.width; out.height = srcCv.height;
+    const g = out.getContext('2d');
+    g.drawImage(srcCv, 0, 0);
+    const box = this.container.getBoundingClientRect();
+    const k = srcCv.width / Math.max(1, box.width);
+    for (const layer of [this.skyLabelLayer, this.labelLayer]) {
+      if (!layer) continue;
+      for (const el of layer.querySelectorAll('*')) {
+        if (el.children.length || !el.textContent.trim() || el.offsetParent === null) continue;
+        const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+        if (r.width === 0 || r.right < box.left || r.left > box.right) continue;
+        g.font = `${cs.fontWeight} ${parseFloat(cs.fontSize) * k}px ${cs.fontFamily}`;
+        g.fillStyle = cs.color; g.textBaseline = 'middle';
+        g.fillText(cs.textTransform === 'uppercase' ? el.textContent.toUpperCase() : el.textContent, (r.left - box.left) * k, (r.top + r.height / 2 - box.top) * k);
+      }
+    }
+    return out;
+  }
+
   // The whole scene, drawn into whatever target is bound (screen, or the post-processing buffer).
   _drawStack(r) {
     r.clear();

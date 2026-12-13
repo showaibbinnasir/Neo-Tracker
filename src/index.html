@@ -46,6 +46,8 @@
       <button data-tab="about">About</button>
     </nav>
     <div class="status">
+      <label class="src-select" title="Whose data the whole app shows: NASA's Jet Propulsion Laboratory or ESA's NEO Coordination Centre"><span>Data</span>
+        <select id="sel-source"><option value="nasa">NASA / JPL</option><option value="esa">ESA NEOCC</option></select></label>
       <button id="btn-alerts" class="btn alerts" title="Close-approach alerts"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM10 19a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="cnt">–</span></button>
       <button id="btn-menu" class="btn menu" title="Menu: data source, refresh, updates, help" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="mlbl">Menu</span></button>
       <div class="tb-menu" id="tb-menu" hidden role="menu">
@@ -132,36 +134,62 @@
       <!-- 3D -->
       <section id="tab-3d" class="tab">
         <div id="view3d" class="view3d"></div>
-        <div class="hud" id="hud"></div>
-        <div class="cam-panel">
-          <div class="seg" id="cam-mode">
-            <button data-mode="earth">Earth</button>
-            <button data-mode="chase" class="active">Chase</button>
-            <button data-mode="cockpit">Cockpit</button>
-          </div>
-          <button id="btn-look" class="btn small">◎ Look at Earth</button>
-          <div class="sep"></div>
-          <button class="btn small" id="btn-gc" data-tip-text="Turn to the centre of our galaxy, in Sagittarius, 26,000 light-years away. In December it sits close to the Sun; it is best seen for passes in June and July.">✦ Galactic centre</button>
-          <label class="chk"><input type="checkbox" id="chk-comet"> Comet coma &amp; tail</label>
-          <label class="chk"><input type="checkbox" id="chk-labels" checked> Labels</label>
-          <label class="chk"><input type="checkbox" id="chk-const"> Constellations</label>
-          <label class="chk"><input type="checkbox" id="chk-starnames"> Star names</label>
-          <label class="btn small file">Load shape (.obj)<input type="file" id="file-obj" accept=".obj"></label>
-          <button id="btn-reset-shape" class="btn small">Procedural shape</button>
-          <div class="sep"></div>
-          <div class="gfx-row">
-            <label for="sel-gfx" data-tip-text="Picture quality. Auto picks a level for your graphics card and lowers it if frames drop.">Graphics</label>
-            <select id="sel-gfx">
-              <option value="auto">Auto</option>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-              <option value="ultra">Ultra</option>
-            </select>
-          </div>
-          <div class="hint" id="gfx-info"></div>
-          <div class="hint" id="cam-hint"></div>
+        <div class="hud acc open" id="hud-wrap" data-acc="hud">
+          <button class="acc-head" aria-expanded="true"><span class="acc-title" id="hud-title">Readout</span><i class="acc-chev">▾</i></button>
+          <div class="acc-body" id="hud"></div>
         </div>
+        <div class="cam-panel acc open" id="cam-panel" data-acc="controls">
+          <button class="acc-head" aria-expanded="true"><span class="acc-title">View controls</span><i class="acc-chev">▾</i></button>
+          <div class="acc-body">
+            <section class="acc-sec open" data-acc="cam-camera">
+              <button class="acc-sub" aria-expanded="true">Camera<i class="acc-chev">▾</i></button>
+              <div class="acc-sub-body">
+                <div class="seg" id="cam-mode">
+                  <button data-mode="earth">Earth</button>
+                  <button data-mode="chase" class="active">Chase</button>
+                  <button data-mode="cockpit">Cockpit</button>
+                </div>
+                <button id="btn-look" class="btn small">◎ Look at Earth</button>
+                <button class="btn small" id="btn-gc" data-tip-text="Turn to the centre of our galaxy, in Sagittarius, 26,000 light-years away. In December it sits close to the Sun; it is best seen for passes in June and July.">✦ Galactic centre</button>
+                <button class="btn small" id="btn-photo" data-tip-text="Save a photo of this view with the object, the data source, and the date and time of this moment in the pass (P).">📷 Take photo</button>
+                <div class="hint" id="cam-hint"></div>
+              </div>
+            </section>
+            <section class="acc-sec open" data-acc="cam-sky">
+              <button class="acc-sub" aria-expanded="true">Sky &amp; labels<i class="acc-chev">▾</i></button>
+              <div class="acc-sub-body">
+                <label class="chk"><input type="checkbox" id="chk-labels" checked> Labels</label>
+                <label class="chk"><input type="checkbox" id="chk-const"> Constellations</label>
+                <label class="chk"><input type="checkbox" id="chk-starnames"> Star names</label>
+              </div>
+            </section>
+            <section class="acc-sec" data-acc="cam-object">
+              <button class="acc-sub" aria-expanded="false">Object model<i class="acc-chev">▾</i></button>
+              <div class="acc-sub-body">
+                <label class="chk"><input type="checkbox" id="chk-comet"> Comet coma &amp; tail</label>
+                <label class="btn small file">Load shape (.obj)<input type="file" id="file-obj" accept=".obj"></label>
+                <button id="btn-reset-shape" class="btn small">Procedural shape</button>
+              </div>
+            </section>
+            <section class="acc-sec" data-acc="cam-gfx">
+              <button class="acc-sub" aria-expanded="false">Graphics<i class="acc-chev">▾</i></button>
+              <div class="acc-sub-body">
+                <div class="gfx-row">
+                  <label for="sel-gfx" data-tip-text="Picture quality. Auto picks a level for your graphics card and lowers it if frames drop.">Quality</label>
+                  <select id="sel-gfx">
+                    <option value="auto">Auto</option>
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                    <option value="ultra">Ultra</option>
+                  </select>
+                </div>
+                <div class="hint" id="gfx-info"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+        <div class="photo-flash" id="photo-flash"></div>
         <div class="timeline">
           <button id="btn-play" class="btn play">▶</button>
           <select id="sel-speed" title="Simulation speed">
@@ -212,7 +240,7 @@
             <div class="filters ps-controls">
               <label>Window <select id="ps-window"><option value="182">6 months</option><option value="365" selected>1 year</option><option value="730">2 years</option></select></label>
               <label>Closer than <select id="ps-dist"><option value="0.5">0.5 LD</option><option value="1" selected>1 LD</option><option value="2">2 LD</option></select></label>
-              <label>Data <select id="ps-source"><option value="live" selected>Live from JPL</option><option value="snapshot">Built-in snapshot</option></select></label>
+              <label>Data <select id="ps-source"><option value="live" selected>Live (chosen source)</option><option value="snapshot">Built-in JPL snapshot</option></select></label>
               <button class="btn" id="ps-run">Run again</button>
               <span class="muted" id="ps-status"></span>
             </div>
@@ -228,7 +256,7 @@
           <div class="ps-head">
             <div class="ps-title"><h2>Accuracy check</h2><p class="muted">Every number the app calculates itself, checked against NASA/JPL: the Moon and Earth formulas, the closest-approach search, the two-body fallback and the orbit-uncertainty Monte Carlo.</p></div>
             <div class="filters ps-controls">
-              <label>Data <select id="acc-source"><option value="live" selected>Live from JPL</option><option value="reference">Built-in JPL reference</option></select></label>
+              <label>Data <select id="acc-source"><option value="live" selected>Live (chosen source)</option><option value="reference">Built-in reference data</option></select></label>
               <button class="btn" id="acc-run">Run again</button>
               <button class="btn" id="acc-export">⇩ Export research package</button>
               <span class="muted" id="acc-status"></span>
@@ -276,6 +304,7 @@
         <div><h4>3D View</h4>
           <p><kbd>Space</kbd> play / pause · <kbd>C</kbd> jump to closest approach</p>
           <p><kbd>1</kbd> Earth · <kbd>2</kbd> Chase · <kbd>3</kbd> Cockpit camera</p>
+          <p><kbd>P</kbd> take a photo · <kbd>H</kbd> hide or show the panels</p>
           <p>Drag to look around · scroll to zoom</p>
           <h4>Path Map</h4>
           <p>Scroll to zoom · drag to pan · click a marker to select</p></div>
