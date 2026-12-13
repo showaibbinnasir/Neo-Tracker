@@ -146,8 +146,13 @@ export function buildEsaTrajectory(rows, caJd, rpKm, vHint) {
   let fitPts = pts.filter((p) => Math.abs(p.jd - caJd) <= 0.5);
   if (fitPts.length < 5) fitPts = pts.slice().sort((a, b) => Math.abs(a.jd - caJd) - Math.abs(b.jd - caJd)).slice(0, 13).sort((a, b) => a.jd - b.jd);
   if (fitPts.length > 60) { const step = fitPts.length / 60; fitPts = Array.from({ length: 60 }, (_, k) => fitPts[Math.floor(k * step)]); }
+  // The angle swept between two rows is summed step by step: on a very close pass the object can sweep
+  // more than 180° in a day, and a single arccos between far-apart directions would fold that back.
+  const ang = (u, v) => Math.acos(Math.max(-1, Math.min(1, vdot(u, v))));
+  const cum = [0];
+  for (let k = 1; k < fitPts.length; k++) cum.push(cum[k - 1] + ang(fitPts[k - 1].u, fitPts[k].u));
   const pairs = [];
-  for (let i = 0; i < fitPts.length; i++) for (let j = i + 1; j < fitPts.length; j++) pairs.push([i, j, Math.acos(Math.max(-1, Math.min(1, vdot(fitPts[i].u, fitPts[j].u))))]);
+  for (let i = 0; i < fitPts.length; i++) for (let j = i + 1; j < fitPts.length; j++) pairs.push([i, j, cum[j] - cum[i]]);
   const cost = (vp) => {
     const h = hyp(vp); if (!h) return Infinity;
     const nu = fitPts.map((p) => h(p.jd).nu);

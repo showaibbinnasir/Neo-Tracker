@@ -110,6 +110,7 @@ app.whenReady().then(() => {
   ipcMain.handle('sbdb:query', (_e, q) => api.sbdbQuery(q));
   ipcMain.handle('sentry:lookup', (_e, des) => api.sentry(des));
   ipcMain.handle('sentry:all', () => api.sentryAll());
+  ipcMain.handle('horizons:elements', (_e, req) => api.horizonsElements(req));
   ipcMain.handle('file:saveText', async (e, { text, fileName, title, ext }) => {
     const win2 = BrowserWindow.fromWebContents(e.sender);
     const safe = String(fileName || 'NEO-Tracker.txt').replace(/[^A-Za-z0-9._-]+/g, '_');

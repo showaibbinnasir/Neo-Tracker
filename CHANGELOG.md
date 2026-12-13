@@ -2,6 +2,12 @@
 
 Each release's notes are taken from its section below, shown on the GitHub Release page and inside the app's update panel.
 
+## v2.2.1: comparison fixes
+- **Orbits are now compared at the same moment.** NASA and ESA often publish orbits for different dates, and an Earth flyby changes an orbit a lot, so comparing them as published made the agencies look far apart. JPL's orbit is now integrated to ESA's date by JPL Horizons before comparing; objects that can't be brought to a common date are left out, and when the flyby lies between the two dates the σ test is skipped. Mean anomaly is compared too. For 2024 MK, JPL's orbit at ESA's pre-flyby date matches ESA's to the digits checked, while the flyby itself changed its semi-major axis by 1.2%.
+- **ESA paths for very close passes fixed.** An object passing within a few Earth radii can sweep more than 180° of sky in a day, which the path rebuild folded back, putting the path hundreds of thousands of km off (seen for 2026 WG2). The angle is now summed step by step; tests on simulated passes at 11,740 km now match to under 1 km. This also fixes the 3D View and Path Map in ESA mode for such passes.
+- **New "Disagreements beyond 3σ" section** lists passes where the agencies differ more than their uncertainties allow, with NASA's observation count and arc.
+- Report tidied: no "+" on absolute values, times shown in UTC, the risk table shows the top 25 (the full list stays in the research package) with summary figures (ratio within a factor 2 and 10, Palermo difference, Torino agreement).
+
 ## v2.2.0: clean top bar, NASA vs ESA comparison
 - **Cleaner top bar.** It now holds only the main pages (Data, 3D View, Path Map, Pattern Study), a **Live / Cached / Demo** tile naming the data source, alerts and Menu. Click the tile to change the source.
 - **Menu** is grouped into Data source (NASA / JPL or ESA NEOCC), Pages (NASA vs ESA, Accuracy, Units & formulas, About) and Actions (Refresh, Export research package, Updates, Help). Ctrl+5…8 open the Menu pages.

@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('neoApi', {
   sbdbQuery: (q) => ipcRenderer.invoke('sbdb:query', q),
   sentry: (des) => ipcRenderer.invoke('sentry:lookup', des),
   sentryAll: () => ipcRenderer.invoke('sentry:all'),
+  horizonsElements: (req) => ipcRenderer.invoke('horizons:elements', req),
   saveText: (req) => ipcRenderer.invoke('file:saveText', req),
   source: { get: () => ipcRenderer.invoke('source:get'), set: (s) => ipcRenderer.invoke('source:set', s) },
   esa: {

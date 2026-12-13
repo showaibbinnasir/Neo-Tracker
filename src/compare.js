@@ -2,7 +2,8 @@
 // trajectories from NASA/JPL and from ESA's NEO Coordination Centre, matched object by object, with every
 // difference measured in absolute terms, relative to the NASA value, and against the two agencies'
 // combined uncertainty.
-import { AU_KM, LD_KM, findClosest, sampleAt, vlen, vsub, nowJd, fmtUtc } from './astro.js';
+import { AU_KM, LD_KM, findClosest, sampleAt, vlen, vsub, fmtUtc as fmtUtcJd, tdbToUtcJd } from './astro.js';
+const fmtUtc = (jdTdb) => fmtUtcJd(tdbToUtcJd(jdTdb)); // pass times are TDB; shown in UTC
 import { normalizeApproach, buildEsaTrajectory } from './data.js';
 import REF, { ESA_REF } from './accuracy-reference.js';
 
@@ -81,27 +82,36 @@ export function comparePass(n, e) {
 const ELS = [
   ['a', 'Semi-major axis a', 'au', true], ['e', 'Eccentricity e', '', true], ['q', 'Perihelion distance q', 'au', true],
   ['i', 'Inclination i', '°', false], ['om', 'Ascending node Ω', '°', false], ['w', 'Argument of perihelion ω', '°', false],
+  ['ma', 'Mean anomaly M', '°', false],
 ];
 const sigmaOf = (list, name) => { const r = (list || []).find((x) => x.name === name); const v = r && r.sigma != null ? Number(r.sigma) : null; return Number.isFinite(v) ? v : null; };
 const wrap = (d) => ((d + 540) % 360) - 180;
 
-export function compareOrbit(nd, ed) {
-  const N = nd.orbit.elements, E = ed.orbit.elements;
-  const out = { des: nd.des || ed.des, sameEpoch: Math.abs(Number(nd.orbit.epoch) - Number(ed.orbit.epoch)) < 0.01, nEpoch: Number(nd.orbit.epoch), eEpoch: Number(ed.orbit.epoch), els: {} };
+// Orbits must be compared at the same epoch: an asteroid's elements change with time, and across a close
+// Earth encounter they change a lot. nAt (optional) is JPL's orbit integrated by Horizons to ESA's epoch.
+// passJd: the close approach; if it lies between JPL's own epoch and ESA's, JPL's published sigmas no
+// longer describe the uncertainty at ESA's epoch, so no sigma test is made for that object.
+export function compareOrbit(nd, ed, nAt = null, passJd = null) {
+  const nEpoch = Number(nd.orbit.epoch), eEpoch = Number(ed.orbit.epoch);
+  const sameEpoch = Math.abs(nEpoch - eEpoch) < 0.01;
+  const method = sameEpoch ? 'same' : nAt ? 'horizons' : 'none';
+  const crosses = !sameEpoch && passJd != null && (passJd - nEpoch) * (passJd - eEpoch) < 0;
+  const N = method === 'horizons' ? nAt : nd.orbit.elements, E = ed.orbit.elements;
+  const out = { des: nd.des || ed.des, sameEpoch, method, crosses, nEpoch, eEpoch, els: {} };
+  out.classAgree = String((nd.orbitClass && nd.orbitClass.code) || '').toUpperCase().slice(0, 3) === String((ed.orbitClass && ed.orbitClass.code) || '').toUpperCase().slice(0, 3);
+  out.classes = [nd.orbitClass && nd.orbitClass.code, ed.orbitClass && ed.orbitClass.code];
+  out.phaAgree = !!nd.pha === !!ed.pha;
+  if (method === 'none') return out;
   for (const [k, , , rel] of ELS) {
     const a = Number(N[k]), b = Number(E[k]);
     if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
     const d = rel ? b - a : wrap(b - a);
-    const sN = sigmaOf(nd.orbit.elementList, k), sE = sigmaOf(ed.orbit.elementList, k);
+    const sN = crosses ? null : sigmaOf(nd.orbit.elementList, k), sE = sigmaOf(ed.orbit.elementList, k);
     const sig = sN != null && sE != null ? Math.sqrt(sN * sN + sE * sE) : null;
     out.els[k] = { nasa: a, esa: b, diff: d, rel: rel && a !== 0 ? d / a : null, z: sig ? d / sig : null, uncRatio: sN && sE ? sE / sN : null };
   }
   const mN = Number(nd.orbit.moid), mE = Number(ed.orbit.moid);
-  if (Number.isFinite(mN) && Number.isFinite(mE)) out.moidKm = { nasa: mN * AU_KM, esa: mE * AU_KM, diff: (mE - mN) * AU_KM, rel: mN ? (mE - mN) / mN : null };
-  const code = (c) => String(c || '').toUpperCase().slice(0, 3);
-  out.classAgree = code(nd.orbitClass && nd.orbitClass.code) === code(ed.orbitClass && ed.orbitClass.code);
-  out.classes = [nd.orbitClass && nd.orbitClass.code, ed.orbitClass && ed.orbitClass.code];
-  out.phaAgree = !!nd.pha === !!ed.pha;
+  if (sameEpoch && Number.isFinite(mN) && Number.isFinite(mE)) out.moidKm = { nasa: mN * AU_KM, esa: mE * AU_KM, diff: (mE - mN) * AU_KM, rel: mN ? (mE - mN) / mN : null };
   const hN = nd.phys && nd.phys.H ? Number(nd.phys.H.value) : null;
   const hE = ed.esa && ed.esa.H != null ? Number(ed.esa.H) : null;
   if (Number.isFinite(hN) && Number.isFinite(hE)) out.dH = hE - hN;
@@ -165,15 +175,19 @@ export function summarize(R) {
   };
   if (R.orbits.length) {
     S.orbit = {};
+    S.orbitMethods = { same: 0, horizons: 0, none: 0, crosses: 0 };
+    for (const o of R.orbits) { S.orbitMethods[o.method]++; if (o.crosses) S.orbitMethods.crosses++; }
     for (const [k] of ELS) {
-      const xs = R.orbits.map((o) => o.els[k]).filter(Boolean);
+      const xs = R.orbits.filter((o) => o.method !== 'none').map((o) => o.els[k]).filter(Boolean);
       S.orbit[k] = { d: stats(xs.map((x) => x.diff)), rel: stats(xs.map((x) => x.rel)), z: stats(xs.map((x) => x.z)), within3: share(xs.map((x) => x.z), (z) => Math.abs(z) <= 3), unc: geoMean(xs.map((x) => x.uncRatio)) };
     }
-    S.moid = stats(R.orbits.map((o) => o.moidKm && o.moidKm.diff));
+    S.moid = stats(R.orbits.map((o) => (o.moidKm ? o.moidKm.diff : NaN)));
     S.classAgree = share(R.orbits.map((o) => (o.classAgree ? 1 : 0)), (x) => x === 1);
     S.phaAgree = share(R.orbits.map((o) => (o.phaAgree ? 1 : 0)), (x) => x === 1);
     S.sameEpoch = share(R.orbits.map((o) => (o.sameEpoch ? 1 : 0)), (x) => x === 1);
   }
+  // Passes the two agencies disagree on beyond 3 sigma, largest first.
+  S.outliers = P.filter((p) => Math.abs(p.z) > 3 || Math.abs(p.zt) > 3).sort((a, b) => Math.max(Math.abs(b.z || 0), Math.abs(b.zt || 0)) - Math.max(Math.abs(a.z || 0), Math.abs(a.zt || 0)));
   if (R.paths.length) S.paths = { sep: stats(R.paths.map((p) => p.sep.median)), max: stats(R.paths.map((p) => p.sep.maxAbs)), rel: stats(R.paths.map((p) => p.rel.median)) };
   // Overall agreement: every quantity that has both agencies' uncertainty, judged at 3 sigma.
   const zs = [...P.map((p) => p.z), ...P.filter((p) => !p.timeApprox).map((p) => p.zt), ...R.orbits.flatMap((o) => Object.values(o.els).map((x) => x.z))].filter(Number.isFinite);
@@ -200,8 +214,19 @@ async function loadLive(opts, status) {
     status(`Orbits: ${k + 1}/${pick.length} (${x.des})…`);
     const [nd, ed] = await Promise.all([a.sbdbLookup(x.des), a.esa.object(y.esaId || y.des)]);
     if (!nd.ok || !ed.ok) continue;
-    orbits.push(compareOrbit(nd.data, ed.data));
+    let nAt = null;
+    const eEpoch = Number(ed.data.orbit.epoch);
+    if (Math.abs(Number(nd.data.orbit.epoch) - eEpoch) >= 0.01 && a.horizonsElements) {
+      const h = await a.horizonsElements({ des: x.des, kind: nd.data.kind, jd: eEpoch });
+      if (h.ok) nAt = h.data;
+    }
+    orbits.push(compareOrbit(nd.data, ed.data, nAt, x.jd));
     phys.push(...comparePhysical(nd.data, ed.data));
+  }
+  const flagged = passes.filter((p) => Math.abs(p.z) > 3 || Math.abs(p.zt) > 3).slice(0, 10);
+  for (const p of flagged) {
+    const nd = await a.sbdbLookup(p.des);
+    if (nd.ok && nd.data.orbit) p.nasaOrbit = { nObs: nd.data.orbit.nObs, firstObs: nd.data.orbit.firstObs, lastObs: nd.data.orbit.lastObs };
   }
   status('Impact-risk lists: JPL Sentry and ESA…');
   let risk = null;
@@ -260,6 +285,7 @@ const rel = (x) => (!Number.isFinite(x) ? '—' : Math.abs(x) < 1e-4 ? ppm(x) : 
 const secs = (x) => (!Number.isFinite(x) ? '—' : Math.abs(x) < 60 ? `${x >= 0 ? '+' : ''}${x.toFixed(2)} s` : `${x >= 0 ? '+' : ''}${(x / 60).toFixed(1)} min`);
 const num = (x, d = 3) => (Number.isFinite(x) ? `${x >= 0 ? '+' : ''}${x.toFixed(d)}` : '—');
 const sci = (x) => (Number.isFinite(x) ? (Math.abs(x) < 1e-3 && x !== 0 ? `${x >= 0 ? '+' : ''}${x.toExponential(2)}` : num(x, 6)) : '—');
+const absOf = (f) => (x) => String(f(Number.isFinite(x) ? Math.abs(x) : x)).replace(/^\+/, '');
 const ratio = (x) => (Number.isFinite(x) ? `× ${x.toFixed(2)}` : '—');
 const share100 = (x) => (Number.isFinite(x) ? `${(x * 100).toFixed(0)}%` : '—');
 const fmtIp = (p) => (!Number.isFinite(p) || p <= 0 ? '—' : p >= 0.001 ? `${(p * 100).toFixed(3)}%` : p.toExponential(1));
@@ -288,20 +314,20 @@ function render(R) {
   const S = R.summary, el = $('#cmp-results');
   const P = R.passes;
   const lead = P.length
-    ? `Across <b>${P.length}</b> close approach${P.length === 1 ? '' : 'es'} listed by both agencies, ESA's miss distances differ from NASA's by a median of <b>${km(S.dist.medianAbs)}</b> (${rel(S.distRel.median)} of the distance), and <b>${share100(S.within3)}</b> agree within the two agencies' combined 3σ uncertainty. Closest-approach times differ by a median of <b>${secs(S.time.medianAbs).replace('+', '')}</b>.${S.orbit ? ` Orbits agree to a median of ${rel(S.orbit.a.rel.median)} in semi-major axis; ${share100(S.classAgree)} share the same orbit class.` : ''}${R.risk ? ` ${R.risk.nBoth} objects are on both impact-risk lists, ${R.risk.onlyN.length} only on NASA's and ${R.risk.onlyE.length} only on ESA's.` : ''}`
+    ? `Across <b>${P.length}</b> close approach${P.length === 1 ? '' : 'es'} listed by both agencies, ESA's miss distances differ from NASA's by a median of <b>${km(S.dist.medianAbs)}</b> (${rel(S.distRel.median)} of the distance), and <b>${share100(S.within3)}</b> agree within the two agencies' combined 3σ uncertainty. Closest-approach times differ by a median of <b>${absOf(secs)(S.time.medianAbs)}</b>.${S.orbit ? ` Orbits agree to a median of ${rel(S.orbit.a.rel.median)} in semi-major axis; ${share100(S.classAgree)} share the same orbit class.` : ''}${R.risk ? ` ${R.risk.nBoth} objects are on both impact-risk lists, ${R.risk.onlyN.length} only on NASA's and ${R.risk.onlyE.length} only on ESA's.` : ''}`
     : 'No close approach was found in both lists for this window.';
   const passRows = P.slice().sort((a, b) => a.jd - b.jd).map((p) => `<tr><td>${esc(p.des)}</td><td>${fmtUtc(p.jd).slice(0, 16)}</td><td>${km(p.distKm)}</td>
     <td>${p.timeApprox ? 'date only' : secs(p.dtS)}</td><td>${km(p.ddKm)}</td><td>${rel(p.ddRel)}</td><td>${Number.isFinite(p.z) ? p.z.toFixed(2) : '—'}</td>
     <td>${km(p.sigmaNKm)} / ${km(p.sigmaEKm)}</td><td>${p.dv != null ? num(p.dv, 2) : '—'}</td><td>${p.dH != null ? num(p.dH, 2) : '—'}</td></tr>`).join('');
-  const qRow = (name, st, relSt, within, unit) => `<tr><td>${name}</td><td>${st.n || 0}</td><td>${unit(st.median)}</td><td>${unit(st.medianAbs).replace('+', '')}</td><td>${unit(st.p90Abs).replace('+', '')}</td><td>${relSt ? rel(relSt.median) : '—'}</td><td>${within != null ? share100(within) : '—'}</td></tr>`;
+  const qRow = (name, st, relSt, within, unit) => `<tr><td>${name}</td><td>${st.n || 0}</td><td>${unit(st.median)}</td><td>${absOf(unit)(st.medianAbs)}</td><td>${absOf(unit)(st.p90Abs)}</td><td>${relSt ? rel(relSt.median) : '—'}</td><td>${within != null ? share100(within) : '—'}</td></tr>`;
   const orbitRows = S.orbit ? ELS.map(([k, label, unit]) => {
     const o = S.orbit[k]; if (!o || !o.d.n) return '';
     const f = (x) => (unit === '°' ? `${sci(x)}°` : `${sci(x)}${unit ? ` ${unit}` : ''}`);
-    return `<tr><td>${label}</td><td>${o.d.n}</td><td>${f(o.d.median)}</td><td>${f(o.d.medianAbs).replace('+', '')}</td><td>${o.rel.n ? rel(o.rel.median) : '—'}</td><td>${o.z.n ? o.z.medianAbs.toFixed(2) : '—'}</td><td>${o.within3 != null ? share100(o.within3) : '—'}</td><td>${o.unc ? ratio(o.unc) : '—'}</td></tr>`;
+    return `<tr><td>${label}</td><td>${o.d.n}</td><td>${f(o.d.median)}</td><td>${absOf(f)(o.d.medianAbs)}</td><td>${o.rel.n ? rel(o.rel.median) : '—'}</td><td>${o.z.n ? o.z.medianAbs.toFixed(2) : '—'}</td><td>${o.within3 != null ? share100(o.within3) : '—'}</td><td>${o.unc ? ratio(o.unc) : '—'}</td></tr>`;
   }).join('') : '';
   const physRows = R.phys.length ? R.phys.map((x) => `<tr><td>${esc(x.des)}</td><td>${esc(x.label)}</td><td>${esc(x.nasa)}${x.unit ? ` ${x.unit}` : ''}</td><td>${esc(x.esa)}${x.unit ? ` ${x.unit}` : ''}</td><td>${x.ratio ? ratio(x.ratio) : x.same ? 'same class' : 'differs'}</td></tr>`).join('') : '';
   const riskBoth = R.risk ? R.risk.pairs.slice(0, 15).map((x) => `<tr><td>${esc(x.id)}</td><td>${fmtIp(x.ipN)}</td><td>${fmtIp(x.ipE)}</td><td>${x.logRatio != null ? ratio(Math.pow(10, x.logRatio)) : '—'}</td><td>${Number.isFinite(x.psN) ? x.psN.toFixed(2) : '—'} / ${Number.isFinite(x.psE) ? x.psE.toFixed(2) : '—'}</td><td>${x.tsN ?? '—'} / ${x.tsE ?? '—'}</td></tr>`).join('') : '';
-  const pathRows = R.paths.map((p) => `<tr><td>${esc(p.des)}</td><td>${p.hours.toFixed(0)} h</td><td>${km(p.sep.median)}</td><td>${km(p.sep.maxAbs)}</td><td>${rel(p.rel.median).replace('+', '')}</td><td>${km(p.caSepKm)}</td><td>${secs(p.caDtS)}</td></tr>`).join('');
+  const pathRows = R.paths.map((p) => `<tr><td>${esc(p.des)}</td><td>${p.hours.toFixed(0)} h</td><td>${km(p.sep.median)}</td><td>${km(p.sep.maxAbs)}</td><td>${absOf(rel)(p.rel.median)}</td><td>${km(p.caSepKm)}</td><td>${secs(p.caDtS)}</td></tr>`).join('');
   const only = (arr, max = 12) => arr.slice(0, max).map((r) => `${esc(r.des)}${r.comet ? ' (comet)' : ''}`).join(', ') + (arr.length > max ? ` and ${arr.length - max} more` : '');
   el.innerHTML = `
     <article class="ps-card wide cmp-summary"><header><h3>Summary</h3><span class="ps-verdict ${S.overall.within3 == null ? 'chance' : S.overall.within3 >= 0.9 ? 'phys' : 'bias'}">${S.overall.within3 == null ? 'No uncertainties to judge' : `${share100(S.overall.within3)} agree within 3σ`}</span></header>
@@ -310,7 +336,7 @@ function render(R) {
         ${tile('Passes compared', P.length, `${R.counts.nasa} NASA · ${R.counts.esa} ESA in window`)}
         ${tile('Distance, median |Δ|', km(S.dist.medianAbs), `${rel(S.distRel.median)} relative · 90% within ${km(S.dist.p90Abs)}`)}
         ${tile('Distance within 3σ', share100(S.within3), `median |z| ${S.z.n ? S.z.medianAbs.toFixed(2) : '—'}`)}
-        ${tile('Time, median |Δ|', secs(S.time.medianAbs).replace('+', ''), `${share100(S.within3t)} within 3σ`)}
+        ${tile('Time, median |Δ|', absOf(secs)(S.time.medianAbs), `${share100(S.within3t)} within 3σ`)}
         ${tile('Speed, median Δ', S.v.n ? `${num(S.v.median, 2)} km/s` : '—', S.vRel.n ? `${rel(S.vRel.median)} relative` : '')}
         ${tile('Uncertainty, ESA ÷ NASA', S.uncDist ? ratio(S.uncDist) : '—', 'distance σ, geometric mean')}
         ${tile('All checks within 3σ', share100(S.overall.within3), `${S.overall.n} value${S.overall.n === 1 ? '' : 's'} with both uncertainties · ${share100(S.overall.within1)} within 1σ`)}
@@ -337,11 +363,17 @@ function render(R) {
         ${qRow('Implied size ratio (from H)', { ...S.size, median: S.size.median - 1, medianAbs: S.size.medianAbs - 1, p90Abs: S.size.p90Abs - 1 }, null, null, (x) => rel(x))}
       </tbody></table></div>
       <p>Relative Δ is ESA − NASA divided by NASA's value. ESA lists speed to 0.1 km/s and H to 0.1 mag, so differences below those steps are rounding. Time uses UTC → TDB with leap seconds for ESA; passes ESA lists by date only are left out of the time figures. Uncertainty ratio, ESA ÷ NASA: distance ${ratio(S.uncDist)}, time ${ratio(S.uncTime)} (NASA's CAD time uncertainty is rounded to the minute).</p>
-      <details class="cmp-details"><summary>Every matched pass (${P.length})</summary><div class="acc-table-wrap"><table class="el acc-table"><thead><tr><th>Object</th><th>Closest approach (TDB)</th><th>NASA distance</th><th>Δ time</th><th>Δ distance</th><th>Relative</th><th>z</th><th>σ NASA / ESA</th><th>Δ speed</th><th>Δ H</th></tr></thead><tbody>${passRows}</tbody></table></div></details></article>
+      <details class="cmp-details"><summary>Every matched pass (${P.length})</summary><div class="acc-table-wrap"><table class="el acc-table"><thead><tr><th>Object</th><th>Closest approach (UTC)</th><th>NASA distance</th><th>Δ time</th><th>Δ distance</th><th>Relative</th><th>z</th><th>σ NASA / ESA</th><th>Δ speed</th><th>Δ H</th></tr></thead><tbody>${passRows}</tbody></table></div></details></article>
+
+    ${S.outliers.length ? `<article class="ps-card wide"><header><h3>Disagreements beyond 3σ (${S.outliers.length})</h3></header>
+      <div class="acc-table-wrap"><table class="el acc-table"><thead><tr><th>Object</th><th>Closest approach</th><th>Δ time</th><th>Δ distance</th><th>z distance / time</th><th>Δ speed</th><th>NASA orbit</th></tr></thead><tbody>
+      ${S.outliers.map((p) => `<tr><td>${esc(p.des)}</td><td>${fmtUtc(p.jd).slice(0, 16)}</td><td>${secs(p.dtS)}</td><td>${km(p.ddKm)} (${rel(p.ddRel)})</td><td>${Number.isFinite(p.z) ? p.z.toFixed(1) : '—'} / ${Number.isFinite(p.zt) ? p.zt.toFixed(1) : '—'}</td><td>${p.dv != null ? `${num(p.dv, 2)} km/s` : '—'}</td><td>${p.nasaOrbit ? `${p.nasaOrbit.nObs ?? '?'} obs, ${esc(p.nasaOrbit.firstObs || '?')} → ${esc(p.nasaOrbit.lastObs || '?')}` : '—'}</td></tr>`).join('')}
+      </tbody></table></div>
+      <p>Differences this large usually mean the two agencies fitted different sets of observations, most often for an object found days earlier: one has newer measurements than the other. They settle as both update; check the latest orbit on each agency's site before relying on either.</p></article>` : ''}
 
     ${S.orbit ? `<article class="ps-card wide"><header><h3>4 · Orbits (${R.orbits.length} objects)</h3><span class="ps-verdict ${S.classAgree === 1 ? 'phys' : 'bias'}">class ${share100(S.classAgree)} · PHA ${share100(S.phaAgree)} agree</span></header>
       <div class="acc-table-wrap"><table class="el acc-table"><thead><tr><th>Element (ESA − NASA)</th><th>N</th><th>Median Δ</th><th>Median |Δ|</th><th>Median relative</th><th>Median |Δ|/σ</th><th>Within 3σ</th><th>σ ratio ESA÷NASA</th></tr></thead><tbody>${orbitRows}</tbody></table></div>
-      <p>Each agency's orbit is its own fit to the same observations, so small differences are expected; |Δ|/σ says whether they are larger than both agencies' stated uncertainties allow. ${share100(S.sameEpoch)} of the orbits are given at the same epoch; for the rest the elements are compared as published${S.moid && S.moid.n ? `. Earth MOID differs by a median of ${km(S.moid.medianAbs)}` : ''}.</p></article>` : ''}
+      <p>Orbits are compared at the same moment (ESA's epoch): ${S.orbitMethods.same} were published at the same epoch, ${S.orbitMethods.horizons} had JPL's orbit integrated to ESA's epoch by JPL Horizons${S.orbitMethods.none ? `, and ${S.orbitMethods.none} could not be brought to a common epoch and are left out` : ''}. Each agency's orbit is its own fit to the observations, so small differences are expected; |Δ|/σ says whether they exceed both agencies' stated uncertainties.${S.orbitMethods.crosses ? ` For ${S.orbitMethods.crosses} object${S.orbitMethods.crosses === 1 ? '' : 's'} the Earth encounter lies between the two epochs; JPL's uncertainty then no longer applies at ESA's epoch, so those are compared without a σ test.` : ''}${S.moid && S.moid.n ? ` Earth MOID (same-epoch orbits) differs by a median of ${km(S.moid.medianAbs)}.` : ''}</p></article>` : ''}
 
     ${physRows ? `<article class="ps-card"><header><h3>5 · Physical data</h3></header><div class="acc-table-wrap"><table class="el acc-table"><thead><tr><th>Object</th><th>Property</th><th>NASA</th><th>ESA</th><th>ESA ÷ NASA</th></tr></thead><tbody>${physRows}</tbody></table></div>
       <p>Only properties both agencies list are compared. Both draw on the same published measurements, so differences usually mean a different source was preferred.</p></article>` : ''}
@@ -349,6 +381,7 @@ function render(R) {
     ${R.risk ? `<article class="ps-card wide"><header><h3>6 · Impact-risk lists</h3><span class="ps-verdict chance">${R.risk.nBoth} on both lists</span></header>
       <div class="kv"><div>JPL Sentry</div><div>${R.risk.nNasa} objects</div><div>ESA risk list</div><div>${R.risk.nEsa} objects</div><div>On both</div><div>${R.risk.nBoth}</div>
         <div>Impact probability, ESA ÷ NASA</div><div>median ${ratio(Math.pow(10, stats(R.risk.pairs.map((x) => x.logRatio)).median))}, 90% within ${ratio(Math.pow(10, stats(R.risk.pairs.map((x) => x.logRatio)).p90Abs))}</div>
+        <div>Within a factor 2 / 10</div><div>${share100(share(R.risk.pairs.map((x) => x.logRatio), (v) => Math.abs(v) <= Math.log10(2)))} / ${share100(share(R.risk.pairs.map((x) => x.logRatio), (v) => Math.abs(v) <= 1))}</div>
         <div>Palermo scale, ESA − NASA</div><div>median ${num(stats(R.risk.pairs.map((x) => x.dPs)).median, 2)}</div>
         <div>Torino rating the same</div><div>${share100(share(R.risk.pairs.map((x) => (x.tsAgree == null ? null : x.tsAgree ? 1 : 0)), (x) => x === 1))}</div></div>
       <div class="acc-table-wrap"><table class="el acc-table"><thead><tr><th>Object</th><th>NASA impact prob.</th><th>ESA impact prob.</th><th>ESA ÷ NASA</th><th>Palermo NASA / ESA</th><th>Torino NASA / ESA</th></tr></thead><tbody>${riskBoth}</tbody></table></div>
@@ -359,7 +392,7 @@ function render(R) {
       <p>NASA's path is JPL Horizons' state vectors; ESA's is rebuilt by the app from ESA's sky positions and ESA's closest-approach distance (see Accuracy). The separation is the distance between the two positions at the same instant.</p></article>` : ''}
 
     <article class="ps-card wide"><header><h3>Method</h3></header>
-      <p>Both lists are requested for the same window and limited to 0.05 au, ESA's limit. ESA times (UTC) are converted to TDB with the leap-second table; JPL times are TDB. NASA's distance σ is a sixth of CAD's 3σ range; ESA's is the distance uncertainty from the object's .clolin record. For orbits, σ comes from each agency's covariance. "Within 3σ" means |Δ| ≤ 3 √(σ_NASA² + σ_ESA²). Relative changes are ESA − NASA over the NASA value; ratios are geometric means. Data: ${R.origin === 'live' ? `live (NASA ${R.nasaOrigin}, ESA ${R.esaOrigin}), ${new Date(R.ranAt).toLocaleString()}` : 'built-in reference records of 2024 MK (JPL fetched 12 Dec 2026, ESA 13 Dec 2026)'}.</p></article>`;
+      <p>Both lists are requested for the same window and limited to 0.05 au, ESA's limit. ESA times (UTC) are converted to TDB with the leap-second table; JPL times are TDB. NASA's distance σ is a sixth of CAD's 3σ range; ESA's is the distance uncertainty from the object's .clolin record. Orbits are compared at ESA's epoch, with JPL's orbit integrated there by JPL Horizons when the agencies publish different epochs; σ comes from each agency's covariance. "Within 3σ" means |Δ| ≤ 3 √(σ_NASA² + σ_ESA²). Relative changes are ESA − NASA over the NASA value; ratios are geometric means. Data: ${R.origin === 'live' ? `live (NASA ${R.nasaOrigin}, ESA ${R.esaOrigin}), ${new Date(R.ranAt).toLocaleString()}` : 'built-in reference records of 2024 MK (JPL fetched 12 Dec 2026, ESA 13 Dec 2026)'}.</p></article>`;
   if (window.__annotate) window.__annotate(el);
 }
 
@@ -372,19 +405,36 @@ export function reportMarkdown(R) {
     `| Miss distance, median ESA − NASA | ${km(S.dist.median)} (${rel(S.distRel.median)}) |`,
     `| Miss distance, median / 90th percentile |Δ| | ${km(S.dist.medianAbs)} / ${km(S.dist.p90Abs)} |`,
     `| Miss distance within combined 3σ | ${share100(S.within3)} |`,
-    `| Closest-approach time, median |Δ| | ${secs(S.time.medianAbs)} (${share100(S.within3t)} within 3σ) |`,
+    `| Closest-approach time, median |Δ| | ${absOf(secs)(S.time.medianAbs)} (${share100(S.within3t)} within 3σ) |`,
     `| Speed, median Δ | ${S.v.n ? `${num(S.v.median, 3)} km/s (${rel(S.vRel.median)})` : '—'} |`,
     `| H, median Δ | ${S.H.n ? num(S.H.median, 2) : '—'} mag |`,
     `| Distance uncertainty, ESA ÷ NASA | ${ratio(S.uncDist)} |`,
     `| All values with both uncertainties within 3σ | ${share100(S.overall.within3)} of ${S.overall.n} |`, '');
   if (S.orbit) {
     L.push('## Orbits', '', '| Element | N | Median Δ | Median |Δ| | Median relative | Median |Δ|/σ | Within 3σ |', '|---|---|---|---|---|---|---|');
-    for (const [k, label] of ELS) { const o = S.orbit[k]; if (o && o.d.n) L.push(`| ${label} | ${o.d.n} | ${sci(o.d.median)} | ${sci(o.d.medianAbs)} | ${o.rel.n ? rel(o.rel.median) : '—'} | ${o.z.n ? o.z.medianAbs.toFixed(2) : '—'} | ${share100(o.within3)} |`); }
-    L.push('', `Orbit class agreement ${share100(S.classAgree)}, PHA flag agreement ${share100(S.phaAgree)}.`, '');
+    for (const [k, label] of ELS) { const o = S.orbit[k]; if (o && o.d.n) L.push(`| ${label} | ${o.d.n} | ${sci(o.d.median)} | ${absOf(sci)(o.d.medianAbs)} | ${o.rel.n ? rel(o.rel.median) : '—'} | ${o.z.n ? o.z.medianAbs.toFixed(2) : '—'} | ${o.within3 != null ? share100(o.within3) : '—'} |`); }
+    const M = S.orbitMethods;
+    L.push('', `Compared at ESA's epoch: ${M.same} published at the same epoch, ${M.horizons} with JPL's orbit integrated to ESA's epoch by JPL Horizons${M.none ? `, ${M.none} left out (no common epoch)` : ''}.${M.crosses ? ` ${M.crosses} with the Earth encounter between the two epochs are compared without a σ test.` : ''} Orbit class agreement ${share100(S.classAgree)}, PHA flag agreement ${share100(S.phaAgree)}.`, '');
+  }
+  if (S.outliers.length) {
+    L.push('## Disagreements beyond 3σ', '', '| Object | Closest approach (UTC) | Δ time | Δ distance | z distance / time | Δ speed | NASA orbit |', '|---|---|---|---|---|---|---|');
+    for (const p of S.outliers) L.push(`| ${p.des} | ${fmtUtc(p.jd)} | ${secs(p.dtS)} | ${km(p.ddKm)} (${rel(p.ddRel)}) | ${Number.isFinite(p.z) ? p.z.toFixed(1) : '—'} / ${Number.isFinite(p.zt) ? p.zt.toFixed(1) : '—'} | ${p.dv != null ? `${num(p.dv, 2)} km/s` : '—'} | ${p.nasaOrbit ? `${p.nasaOrbit.nObs ?? '?'} obs, ${p.nasaOrbit.firstObs || '?'} to ${p.nasaOrbit.lastObs || '?'}` : '—'} |`);
+    L.push('', 'Usually the agencies fitted different observations (one has newer data), most often for objects found days earlier.', '');
   }
   if (R.risk) {
-    L.push('## Impact-risk lists', '', `JPL Sentry ${R.risk.nNasa}, ESA ${R.risk.nEsa}, on both ${R.risk.nBoth}, only NASA ${R.risk.onlyN.length}, only ESA ${R.risk.onlyE.length}.`, '', '| Object | NASA IP | ESA IP | Palermo NASA / ESA | Torino NASA / ESA |', '|---|---|---|---|---|');
-    for (const x of R.risk.pairs) L.push(`| ${x.id} | ${fmtIp(x.ipN)} | ${fmtIp(x.ipE)} | ${Number.isFinite(x.psN) ? x.psN.toFixed(2) : '—'} / ${Number.isFinite(x.psE) ? x.psE.toFixed(2) : '—'} | ${x.tsN ?? '—'} / ${x.tsE ?? '—'} |`);
+    const lr = stats(R.risk.pairs.map((x) => x.logRatio)), dps = stats(R.risk.pairs.map((x) => x.dPs));
+    const tsSame = share(R.risk.pairs.map((x) => (x.tsAgree == null ? null : x.tsAgree ? 1 : 0)), (x) => x === 1);
+    const within = (f) => share(R.risk.pairs.map((x) => x.logRatio), (v) => Math.abs(v) <= Math.log10(f));
+    L.push('## Impact-risk lists', '', '| Measure | Value |', '|---|---|',
+      `| Objects on JPL Sentry / ESA list / both | ${R.risk.nNasa} / ${R.risk.nEsa} / ${R.risk.nBoth} |`,
+      `| Only on NASA's / only on ESA's | ${R.risk.onlyN.length} / ${R.risk.onlyE.length} |`,
+      `| Impact probability ESA ÷ NASA, median | ${ratio(Math.pow(10, lr.median))} |`,
+      `| Within a factor 2 / 10 | ${share100(within(2))} / ${share100(within(10))} |`,
+      `| Palermo scale ESA − NASA, median | ${num(dps.median, 2)} |`,
+      `| Torino rating the same | ${share100(tsSame)} |`, '',
+      `The ${Math.min(25, R.risk.pairs.length)} objects with the highest impact probability on either list (the full list is in the research package's JSON):`, '',
+      '| Object | NASA IP | ESA IP | ESA ÷ NASA | Palermo NASA / ESA | Torino NASA / ESA |', '|---|---|---|---|---|---|');
+    for (const x of R.risk.pairs.slice(0, 25)) L.push(`| ${x.id} | ${fmtIp(x.ipN)} | ${fmtIp(x.ipE)} | ${x.logRatio != null ? ratio(Math.pow(10, x.logRatio)) : '—'} | ${Number.isFinite(x.psN) ? x.psN.toFixed(2) : '—'} / ${Number.isFinite(x.psE) ? x.psE.toFixed(2) : '—'} | ${x.tsN ?? '—'} / ${x.tsE ?? '—'} |`);
     L.push('');
   }
   if (R.paths.length) {
@@ -392,9 +442,9 @@ export function reportMarkdown(R) {
     for (const p of R.paths) L.push(`| ${p.des} | ${km(p.sep.median)} | ${km(p.sep.maxAbs)} | ${km(p.caSepKm)} |`);
     L.push('');
   }
-  L.push('## Every matched pass', '', '| Object | Closest approach (TDB) | NASA distance | Δ time | Δ distance | Relative | z | Δ speed | Δ H |', '|---|---|---|---|---|---|---|---|---|');
+  L.push('## Every matched pass', '', '| Object | Closest approach (UTC) | NASA distance | Δ time | Δ distance | Relative | z | Δ speed | Δ H |', '|---|---|---|---|---|---|---|---|---|');
   for (const p of R.passes) L.push(`| ${p.des} | ${fmtUtc(p.jd)} | ${km(p.distKm)} | ${p.timeApprox ? 'date only' : secs(p.dtS)} | ${km(p.ddKm)} | ${rel(p.ddRel)} | ${Number.isFinite(p.z) ? p.z.toFixed(2) : '—'} | ${p.dv != null ? num(p.dv, 2) : '—'} | ${p.dH != null ? num(p.dH, 2) : '—'} |`);
-  L.push('', '## Method', '', 'Matched by designation with closest-approach times within 2 days; both lists limited to 0.05 au. ESA times converted from UTC to TDB with leap seconds. NASA distance σ = CAD 3σ range ÷ 6; ESA σ from the object\'s .clolin record; orbit σ from each covariance. Within 3σ: |Δ| ≤ 3√(σ_NASA² + σ_ESA²). Relative change = (ESA − NASA) ÷ NASA.', '');
+  L.push('', '## Method', '', 'Matched by designation with closest-approach times within 2 days; both lists limited to 0.05 au. ESA times converted from UTC to TDB with leap seconds. NASA distance σ = CAD 3σ range ÷ 6; ESA σ from the object\'s .clolin record; orbits compared at ESA\'s epoch (JPL\'s integrated there by JPL Horizons when the epochs differ), σ from each covariance. Within 3σ: |Δ| ≤ 3√(σ_NASA² + σ_ESA²). Relative change = (ESA − NASA) ÷ NASA.', '');
   return L.join('\n');
 }
 

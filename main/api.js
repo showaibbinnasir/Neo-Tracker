@@ -275,7 +275,34 @@ function horizonsVectors(req) {
   });
 }
 
-module.exports = { init, closeApproaches, sbdbLookup, sbdbQuery, horizonsVectors, sentry, sentryAll, clearCache, provenanceLog, cachedData, _test: { parseVectors, horizonsCommand, jdToCal, parseCovariance } };
+// JPL's osculating heliocentric elements (ecliptic J2000) at one epoch, integrated by Horizons with all
+// perturbations, so an orbit can be compared with another agency's at that agency's epoch.
+function parseElements(text) {
+  const blk = /\$\$SOE([\s\S]*?)\$\$EOE/.exec(String(text));
+  if (!blk) throw new Error('No elements in the Horizons reply');
+  const num = (k) => { const m = new RegExp(`\\b${k}\\s*=\\s*([-+0-9.Ee]+)`).exec(blk[1]); return m ? Number(m[1]) : NaN; };
+  const jd = Number((/^\s*([0-9.]+)\s*=/m.exec(blk[1]) || [])[1]);
+  const el = { jd, e: num('EC'), q: num('QR'), i: num('IN'), om: num('OM'), w: num('W'), tp: num('Tp'), n: num('N'), ma: num('MA'), a: num('A') };
+  if (![el.e, el.i, el.om, el.w].every(Number.isFinite)) throw new Error('Could not read the Horizons elements');
+  return el;
+}
+function horizonsElements(req) {
+  const params = {
+    format: 'json',
+    COMMAND: horizonsCommand(req.des, req.kind),
+    OBJ_DATA: "'NO'", MAKE_EPHEM: "'YES'", EPHEM_TYPE: "'ELEMENTS'", CENTER: "'500@10'",
+    REF_PLANE: "'ECLIPTIC'", REF_SYSTEM: "'ICRF'", TLIST_TYPE: "'JD'", TIME_TYPE: "'TDB'",
+    TLIST: `'${Number(req.jd).toFixed(9)}'`, OUT_UNITS: "'AU-D'", CSV_FORMAT: "'NO'", ELM_LABELS: "'YES'",
+  };
+  const url = `${HORIZONS_URL}?${new URLSearchParams(params).toString().replace(/\+/g, "%20")}`;
+  return cached('horizons', url, async () => {
+    const j = await httpJson(url);
+    if (j.error) throw new Error(j.error);
+    return parseElements(j.result || '');
+  });
+}
+
+module.exports = { init, closeApproaches, sbdbLookup, sbdbQuery, horizonsVectors, horizonsElements, sentry, sentryAll, clearCache, provenanceLog, cachedData, _test: { parseElements, parseVectors, horizonsCommand, jdToCal, parseCovariance } };
 
 
 // =====================================================================================================
