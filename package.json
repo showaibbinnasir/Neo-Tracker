@@ -4,8 +4,8 @@
   "version": "2.2.1",
   "description": "Near-Earth asteroid and comet close-approach tracker with 3D visualisation (NASA/JPL data)",
   "main": "main.js",
-  "author": "NEO Tracker",
-  "license": "MIT",
+  "author": "Showaib bin Nasir",
+  "license": "UNLICENSED",
   "scripts": {
     "postinstall": "node vendor.js",
     "start": "electron .",
@@ -26,6 +26,7 @@
   "build": {
     "appId": "app.neotracker.desktop",
     "productName": "NEO Tracker",
+    "copyright": "Copyright © 2026 Showaib bin Nasir. All rights reserved.",
     "files": [
       "main.js",
       "preload.js",

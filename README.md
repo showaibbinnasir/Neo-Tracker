@@ -59,3 +59,8 @@ If Horizons can't return vectors for an object, the app falls back to a two-body
 Release process: `docs/RELEASING.md`. Changes: `CHANGELOG.md`.
 
 See `docs/SPEC.md` for requirements, architecture and accuracy notes.
+
+## Licence
+Copyright © 2026 Showaib bin Nasir. All rights reserved. The source is public so it can be viewed; it may not be copied, modified or redistributed without written permission. Official releases may be downloaded and used for personal, non-commercial purposes. Third-party components keep their own licences (see the About tab). See `LICENSE`.
+
+NEO Tracker is not affiliated with or endorsed by NASA, JPL or ESA.

@@ -1,0 +1,30 @@
+NEO Tracker
+Copyright (c) 2026 Showaib bin Nasir. All rights reserved.
+
+This repository is published so that the source code can be viewed. No licence
+is granted to copy, modify, merge, publish, distribute, sublicense, sell or
+create derivative works from any part of this software, in whole or in part,
+without prior written permission from the copyright holder.
+
+You may download and run the official releases of NEO Tracker for personal,
+non-commercial use.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
+
+Third-party components
+----------------------
+Bundled third-party libraries, fonts, data and images (for example Electron,
+three.js, the d3-celestial sky data, Fontsource fonts and planetary textures)
+remain under their own licences, which are listed in the app's About tab and,
+where required, included alongside those files. This notice does not change
+their terms.
+
+Data from NASA/JPL and ESA NEOCC is fetched from their public services at run
+time. NEO Tracker is not affiliated with or endorsed by NASA, JPL or ESA.
+
+For permission requests, contact the author through the GitHub profile
+https://github.com/showaibbinnasir.
