@@ -41,6 +41,7 @@ using NASA/JPL's public APIs, and shows each pass as:
 | R24 | Photo capture of the 3D View with app name, logo, object, source and the scene's UTC moment; saved through a Save dialog. |
 | R25 | Top bar holds main pages, a Live/Cached/Demo source tile, alerts and Menu; data source, secondary pages and actions live in the Menu. |
 | R26 | NASA vs ESA comparison: coverage, close approaches, orbits, physical data, risk lists and trajectories, with absolute, relative and combined-σ differences, overall summary and Markdown report. |
+| R27 | Compare objects: any two objects by search or from the list; size to scale, orbits, close approaches 1900–2200, side-by-side figures with differences; source-aware. |
 | R15 | Background running: tray icon and menu, close-to-tray, single instance, optional start with Windows (hidden, `--background`). |
 
 ## 3. Data sources (no API key needed)

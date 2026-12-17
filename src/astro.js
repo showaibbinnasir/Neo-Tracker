@@ -94,7 +94,7 @@ export function solveKeplerH(M, e) {
 }
 
 // Rotate perifocal (x,y) into ecliptic using om (node), i, w (all radians).
-function perifocalToEcl(xp, yp, om, i, w) {
+export function perifocalToEcl(xp, yp, om, i, w) {
   const cO = Math.cos(om), sO = Math.sin(om), ci = Math.cos(i), si = Math.sin(i), cw = Math.cos(w), sw = Math.sin(w);
   const x = (cO * cw - sO * sw * ci) * xp + (-cO * sw - sO * cw * ci) * yp;
   const y = (sO * cw + cO * sw * ci) * xp + (-sO * sw + cO * cw * ci) * yp;

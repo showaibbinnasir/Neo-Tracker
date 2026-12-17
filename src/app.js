@@ -18,6 +18,7 @@ import { initTopbar, syncTabMenu } from './topbar.js';
 import { riskCardHtml, wireRiskCard } from './risk.js';
 import { initAccuracy, onAccuracyTabShown } from './accuracy.js';
 import { initCompare, onCompareTabShown } from './compare.js';
+import { initObjects, onObjectsTabShown, addToCompare } from './objects.js';
 import { exportResearch } from './research.js';
 import { getSource, setSource, src, onSourceChange, initSource } from './source.js';
 import { mcResults } from './risk.js';
@@ -90,6 +91,7 @@ async function init() {
   initTopbar();
   initAccordions();
   initCompare(toast);
+  initObjects({ getRows: () => state.rows, toast });
   $('#btn-photo').addEventListener('click', takePhoto);
   initAccuracy({ getRows: () => state.rows, getDetails, getTraj });
   for (const id of ['#btn-export-research', '#acc-export']) $(id).addEventListener('click', () => exportResearch(state.rows, toast));
@@ -122,7 +124,7 @@ async function selectByDes(des) {
 
 // ------------------------------------------------------------------ status bar (bottom) & launcher telemetry
 function updateStatusbar() {
-  const TAB_NAMES = { data: 'Data', '3d': '3D View', paths: 'Path Map', units: 'Units', about: 'About', pattern: 'Pattern Study', accuracy: 'Accuracy', compare: 'NASA vs ESA' };
+  const TAB_NAMES = { data: 'Data', '3d': '3D View', paths: 'Path Map', units: 'Units', about: 'About', pattern: 'Pattern Study', accuracy: 'Accuracy', compare: 'NASA vs ESA', objects: 'Compare' };
   const now = new Date(); const utc = now.toISOString().slice(11, 19);
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
   set('sb-utc', utc); set('lt-utc', utc); set('lt-jd', nowJd().toFixed(5));
@@ -153,12 +155,12 @@ function wireHelpAndKeys() {
   $('#btn-help').addEventListener('click', openHelp);
   help.addEventListener('pointerdown', (e) => { if (e.target === help) closeHelp(); });
   help.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeHelp(); });
-  const TABS = ['data', '3d', 'paths', 'pattern', 'compare', 'accuracy', 'units', 'about'];
+  const TABS = ['data', '3d', 'paths', 'pattern', 'objects', 'compare', 'accuracy', 'units', 'about'];
   window.addEventListener('keydown', (e) => {
     if (document.body.classList.contains('launching')) return;
     const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
     if (e.key === 'Escape' && !help.hidden) { closeHelp(); return; }
-    if (e.ctrlKey && /^[1-8]$/.test(e.key)) { e.preventDefault(); setTab(TABS[Number(e.key) - 1]); return; }
+    if (e.ctrlKey && /^[1-9]$/.test(e.key)) { e.preventDefault(); setTab(TABS[Number(e.key) - 1]); return; }
     if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#f-search').focus(); $('#f-search').select(); return; }
     if (e.key === 'F5') { e.preventDefault(); refresh(true); return; }
     if (typing) return;
@@ -198,6 +200,7 @@ function setTab(tab) {
   if (tab === 'pattern') onPatternTabShown();
   if (tab === 'accuracy') onAccuracyTabShown();
   if (tab === 'compare') onCompareTabShown();
+  if (tab === 'objects') onObjectsTabShown();
   if (tab === 'about' && !$('#about-tab').childElementCount) renderAbout($('#about-tab'));
 }
 
@@ -272,6 +275,7 @@ function renderList() {
     const pha = det && det.pha;
     const closeness = Math.max(0.04, 1 - Math.log10(1 + r.distLD * 9 / maxLD) / Math.log10(10));
     return `<div class="item${sel ? ' sel' : ''}${isPast ? ' past' : ''}" data-des="${esc(r.des)}" tabindex="-1">
+      <button class="cmp-add" type="button" data-des="${esc(r.des)}" title="Compare this object with another" aria-label="Compare ${esc(r.name)}">⇄</button>
       <div class="nm">${esc(r.name)} ${r.des === nextDes ? '<span class="badge next">NEXT</span>' : ''}${r.demo ? '<span class="badge demo">DEMO</span>' : ''}${pha ? '<span class="badge pha">PHA</span>' : ''}${r.isComet ? '<span class="badge comet">comet</span>' : ''}</div>
       <div class="dist">${r.distLD.toFixed(2)} LD</div>
       <div class="dt"><span class="rel ${isPast ? '' : 'soon'}">${relTime(r.jd - now)}</span> · ${esc(fmtUtc(r.jd))}</div>
@@ -283,6 +287,11 @@ function renderList() {
     (up.length ? `<div class="grp">Upcoming <span>${up.length}</span></div>${up.map(item).join('')}` : '<div class="grp">Upcoming <span>0</span></div><div class="msg small">No upcoming passes in this window.</div>') +
     (past.length ? `<div class="grp">Passed <span>${past.length}</span></div>${past.map(item).join('')}` : '');
   $$('#list .item').forEach((el) => el.addEventListener('click', () => select(state.rows.find((r) => r.des === el.dataset.des))));
+  $$('#list .cmp-add').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const row = state.rows.find((r) => r.des === b.dataset.des);
+    if (row) { addToCompare(row); setTab('objects'); }
+  }));
 }
 
 function exportCsv() {

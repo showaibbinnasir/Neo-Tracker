@@ -160,6 +160,23 @@ function sbdbLookup(des) {
   });
 }
 
+// Find objects by name or designation (SBDB). A unique match returns one row; a partial one a list.
+function sbdbSearch(q) {
+  const s = String(q || '').trim();
+  if (s.length < 2) return Promise.resolve({ ok: true, origin: 'live', data: { matches: [] } });
+  const url = `${SBDB_URL}?${new URLSearchParams({ sstr: s })}`;
+  return cached('sbdb', url, async () => {
+    let j;
+    try { j = await httpJson(url); } catch (e) {
+      if (/not found|404/i.test(String(e.message))) return { matches: [] };
+      throw e;
+    }
+    if (j.list) return { matches: j.list.slice(0, 25).map((m) => ({ des: m.pdes, name: m.name || m.pdes })) };
+    if (j.object) return { matches: [{ des: j.object.des, name: j.object.fullname || j.object.des, kind: j.object.kind, neo: !!j.object.neo, pha: !!j.object.pha }] };
+    return { matches: [] };
+  });
+}
+
 // SBDB covariance, vector form: upper triangle, column-major: (1:1),(1:2),(2:2),(1:3),... Units au, deg, d.
 function parseCovariance(c) {
   if (!c || !c.labels || !c.data) return null;
@@ -302,7 +319,7 @@ function horizonsElements(req) {
   });
 }
 
-module.exports = { init, closeApproaches, sbdbLookup, sbdbQuery, horizonsVectors, horizonsElements, sentry, sentryAll, clearCache, provenanceLog, cachedData, _test: { parseElements, parseVectors, horizonsCommand, jdToCal, parseCovariance } };
+module.exports = { init, closeApproaches, sbdbLookup, sbdbSearch, sbdbQuery, horizonsVectors, horizonsElements, sentry, sentryAll, clearCache, provenanceLog, cachedData, _test: { parseElements, parseVectors, horizonsCommand, jdToCal, parseCovariance } };
 
 
 // =====================================================================================================

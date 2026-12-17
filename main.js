@@ -108,6 +108,7 @@ app.whenReady().then(() => {
   ipcMain.handle('cad:list', (_e, opts) => api.closeApproaches(opts));
   ipcMain.handle('sbdb:lookup', (_e, des) => api.sbdbLookup(des));
   ipcMain.handle('sbdb:query', (_e, q) => api.sbdbQuery(q));
+  ipcMain.handle('sbdb:search', (_e, q) => api.sbdbSearch(q));
   ipcMain.handle('sentry:lookup', (_e, des) => api.sentry(des));
   ipcMain.handle('sentry:all', () => api.sentryAll());
   ipcMain.handle('horizons:elements', (_e, req) => api.horizonsElements(req));

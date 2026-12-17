@@ -2,6 +2,18 @@
 
 Each release's notes are taken from its section below, shown on the GitHub Release page and inside the app's update panel.
 
+## v2.3.0: compare any two objects
+- **New Compare tab.** Pick any two asteroids or comets and see them side by side, from the data source chosen in the Menu:
+  - **Search** by name, number or designation (Apophis, 99942, 2024 MK). Matches come from the loaded list at once and from JPL's small-body database as you type.
+  - **From the list:** the ⇄ button on every object in the left-hand list sends it straight to Compare, filling A first, then B.
+  - **Size to scale**, with a familiar object of similar size for reference; sizes estimated from brightness show their likely range.
+  - **Both orbits from above**, with the inner planets' orbits and where each object and Earth are today.
+  - **Every Earth close approach from 1900 to 2200** on one chart, with today and the Moon's distance marked.
+  - **Side-by-side table:** size, brightness, albedo, rotation and type; orbit class, a, e, i, perihelion, aphelion, period and MOID; next and closest approach with speed; impact-monitoring status; observations and orbit quality; and a clearly labelled "energy if it hit" illustration. A difference column says how A and B compare.
+  - Swap A and B, clear either, and the choice is remembered. Switching between NASA and ESA reloads both.
+- Ctrl+5 opens Compare; Ctrl+6…9 open NASA vs ESA, Accuracy, Units and About.
+- 63 automated tests.
+
 ## v2.2.1: comparison fixes
 - **Orbits are now compared at the same moment.** NASA and ESA often publish orbits for different dates, and an Earth flyby changes an orbit a lot, so comparing them as published made the agencies look far apart. JPL's orbit is now integrated to ESA's date by JPL Horizons before comparing; objects that can't be brought to a common date are left out, and when the flyby lies between the two dates the σ test is skipped. Mean anomaly is compared too. For 2024 MK, JPL's orbit at ESA's pre-flyby date matches ESA's to the digits checked, while the flyby itself changed its semi-major axis by 1.2%.
 - **ESA paths for very close passes fixed.** An object passing within a few Earth radii can sweep more than 180° of sky in a day, which the path rebuild folded back, putting the path hundreds of thousands of km off (seen for 2026 WG2). The angle is now summed step by step; tests on simulated passes at 11,740 km now match to under 1 km. This also fixes the 3D View and Path Map in ESA mode for such passes.

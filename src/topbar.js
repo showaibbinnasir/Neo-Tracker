@@ -10,7 +10,7 @@ function closeAll(except) {
   }
 }
 
-const MENU_PAGES = { compare: 'NASA vs ESA', accuracy: 'Accuracy', units: 'Units', about: 'About' };
+const MENU_PAGES = { objects: 'Compare', compare: 'NASA vs ESA', accuracy: 'Accuracy', units: 'Units', about: 'About' };
 export function syncTabMenu(tab) {
   const b = document.querySelector(`#tabs button[data-tab="${tab}"]`);
   $('#tab-dd-label').textContent = b ? b.textContent : (MENU_PAGES[tab] || tab);

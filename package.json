@@ -1,7 +1,7 @@
 {
   "name": "neo-tracker",
   "productName": "NEO Tracker",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "description": "Near-Earth asteroid and comet close-approach tracker with 3D visualisation (NASA/JPL data)",
   "main": "main.js",
   "author": "Showaib bin Nasir",
@@ -9,7 +9,7 @@
   "scripts": {
     "postinstall": "node vendor.js",
     "start": "electron .",
-    "test": "node --test test/astro.test.mjs test/alerts.test.js test/pattern.test.mjs test/sky.test.mjs test/research.test.mjs test/esa.test.mjs test/compare.test.mjs",
+    "test": "node --test test/astro.test.mjs test/alerts.test.js test/pattern.test.mjs test/sky.test.mjs test/research.test.mjs test/esa.test.mjs test/compare.test.mjs test/objects.test.mjs",
     "dist": "electron-builder --win nsis zip --x64 --publish never",
     "release:patch": "npm version patch --no-git-tag-version && node -e \"process.stdout.write('Bumped to v'+require('./package.json').version+' - add notes to CHANGELOG.md, then commit and push to main\\n')\"",
     "release:minor": "npm version minor --no-git-tag-version && node -e \"process.stdout.write('Bumped to v'+require('./package.json').version+' - add notes to CHANGELOG.md, then commit and push to main\\n')\"",

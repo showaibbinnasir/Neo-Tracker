@@ -41,6 +41,7 @@
       <button data-tab="3d">3D View</button>
       <button data-tab="paths">Path Map</button>
       <button data-tab="pattern">Pattern Study</button>
+      <button data-tab="objects" title="Compare any two objects">Compare</button>
     </nav>
     <div class="status">
       <button id="status-pill" class="pill src-tile" title="Data source and connection. Click to change the source.">—</button>
@@ -256,6 +257,17 @@
         </div>
       </section>
 
+      <!-- COMPARE OBJECTS -->
+      <section id="tab-objects" class="tab">
+        <div class="pattern">
+          <div class="ps-head">
+            <div class="ps-title"><h2>Compare objects</h2><p class="muted">Pick any two asteroids or comets, by search or with the ⇄ button in the list, and see their sizes to scale, their orbits, every Earth close approach from 1900 to 2200, and their figures side by side. Data from the source chosen in the Menu.</p></div>
+            <div class="oc-slots" id="oc-slots"></div>
+          </div>
+          <div id="oc-body"></div>
+        </div>
+      </section>
+
       <!-- NASA VS ESA -->
       <section id="tab-compare" class="tab">
         <div class="pattern">
@@ -322,7 +334,7 @@
       <h2>Getting around</h2>
       <div class="help-grid">
         <div><h4>Everywhere</h4>
-          <p><kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>4</kbd> switch tabs, <kbd>5</kbd>…<kbd>8</kbd> open Comparison, Accuracy, Units, About</p>
+          <p><kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>5</kbd> switch tabs, <kbd>6</kbd>…<kbd>9</kbd> open NASA vs ESA, Accuracy, Units, About</p>
           <p><kbd>↑</kbd> <kbd>↓</kbd> previous / next object</p>
           <p><kbd>Ctrl</kbd>+<kbd>F</kbd> search the list</p>
           <p><kbd>F5</kbd> refresh data · <kbd>?</kbd> this help</p>

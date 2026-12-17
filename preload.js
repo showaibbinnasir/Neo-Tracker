@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('neoApi', {
   closeApproaches: (opts) => ipcRenderer.invoke('cad:list', opts),
   sbdbLookup: (des) => ipcRenderer.invoke('sbdb:lookup', des),
+  sbdbSearch: (q) => ipcRenderer.invoke('sbdb:search', q),
   sbdbQuery: (q) => ipcRenderer.invoke('sbdb:query', q),
   sentry: (des) => ipcRenderer.invoke('sentry:lookup', des),
   sentryAll: () => ipcRenderer.invoke('sentry:all'),
