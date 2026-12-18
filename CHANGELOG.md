@@ -2,6 +2,10 @@
 
 Each release's notes are taken from its section below, shown on the GitHub Release page and inside the app's update panel.
 
+## v2.4.0: cinematic cockpit, steady path line
+- **Cinematic cockpit view.** When an object passes very close to Earth (inside about 0.4 lunar distances), the cockpit camera now rumbles, harder the closer it gets, and Earth smears with motion blur as it rushes past. Both fade in and out smoothly, play only while the pass is moving, and apply to the cockpit view only. Switch them off under View controls › Camera › Cinematic shake & blur; they start off if Windows asks apps to reduce motion. Motion blur needs Medium graphics or higher.
+- **Path line no longer jitters.** The path was stored as raw kilometres in 32-bit floats, which wobbled by tens of metres, the size of the object itself when the camera is beside it. It is now computed relative to the camera every frame in double precision. The line also passes exactly through the object, and the travelled part ends on it instead of at the last sample point.
+
 ## v2.3.0: compare any two objects
 - **New Compare tab.** Pick any two asteroids or comets and see them side by side, from the data source chosen in the Menu:
   - **Search** by name, number or designation (Apophis, 99942, 2024 MK). Matches come from the loaded list at once and from JPL's small-body database as you type.

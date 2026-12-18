@@ -23,6 +23,9 @@ export class View3D {
     this.enc = null;
     this.jd = 0;
     this.playing = false;
+    let cine = null; try { cine = localStorage.getItem('neo.cine'); } catch (_) { /* ignore */ }
+    this.cinematic = cine != null ? cine === '1' : !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    this.cine = 0;
     this.speed = 3600; // simulated seconds per real second
     this.mode = 'chase';
     this.showLabels = true;
@@ -318,7 +321,7 @@ export class View3D {
       ready: true, jd: this.jd, window: this.window, caJd: this.caJd, playing: this.playing, speed: this.speed, mode: this.mode,
       pos: s.p, vel: s.v, dist, alt: dist - EARTH_R, speedKms: vlen(s.v), moonDist: vlen(sub3(s.p, moonGeo(this.jd))),
       radiusKm: this.radiusKm, shapeSource: this.shapeSource, shapeWhy: this.shapeWhy, cometOn: this.cometOn, trackEarth: this.trackEarth,
-      rotPeriodH: this.rotPeriodH, axes: this.axes,
+      rotPeriodH: this.rotPeriodH, axes: this.axes, cinematic: this.cinematic,
       gfxChoice: this.gfxChoice, gfxLevel: this.graphicsLevel(), fps: this.fpsWatch.fps,
     };
   }
@@ -340,18 +343,35 @@ export class View3D {
       const stepS = THREE.MathUtils.clamp((0.01 * d) / v, 20, 1200);
       jd += stepS / DAY_S;
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    // The path is kept in double precision and drawn relative to the camera every frame (see
+    // _updatePathRel): stored as raw km in 32-bit floats it shook by tens of metres, which is the
+    // object's whole size when the camera sits next to it. One extra vertex carries the object's exact
+    // current position, so the line always passes through the object and the travelled part ends on it.
+    this.pathPts = Float64Array.from(pts);
+    this.pathCols = Float32Array.from(cols);
     this.pathJds = jds;
+    const n = jds.length;
+    const g = new THREE.BufferGeometry();
+    const pos = new THREE.Float32BufferAttribute(new Float32Array((n + 1) * 3), 3); pos.setUsage(THREE.DynamicDrawUsage);
+    const col = new THREE.Float32BufferAttribute(new Float32Array((n + 1) * 3), 3); col.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('position', pos); g.setAttribute('color', col);
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+    this.pathSplit = -1;
     this.pathAll = new THREE.Line(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.45 }));
     this.pathDone = new THREE.Line(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 1 }));
+    for (const l of [this.pathAll, this.pathDone]) l.frustumCulled = false;
+    // One geometry, two draw ranges: everything, and the travelled part (first samples + the object).
+    this.pathAll.onBeforeRender = (r, s, cam, geo) => geo.setDrawRange(0, this.pathJds.length + 1);
+    this.pathDone.onBeforeRender = (r, s, cam, geo) => geo.setDrawRange(0, Math.max(0, this.pathSplit) + 1);
     this.world.add(this.pathAll, this.pathDone);
 
     const ca = traj.ca.p;
+    this.caPts = [0, 0, 0, ca[0], ca[1], ca[2]];
     const lg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(...ca)]);
     this.caLine = new THREE.Line(lg, new THREE.LineDashedMaterial({ color: 0xff9a6a, dashSize: caD / 40, gapSize: caD / 60, transparent: true, opacity: 0.7 }));
-    this.caLine.computeLineDistances();
+    this.caLine.computeLineDistances(); // distances do not change when the line is moved as a whole
+    this.caLine.geometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+    this.caLine.frustumCulled = false;
     this.world.add(this.caLine);
     this.caMarker.position.set(...ca);
   }
@@ -393,10 +413,37 @@ export class View3D {
       const tail = this.comet.getObjectByName('tail');
       tail.quaternion.setFromUnitVectors(Z_UP, sd.clone().negate());
     }
-    // Traveled part of the path.
-    let n = 0; while (n < this.pathJds.length && this.pathJds[n] <= jd) n++;
-    this.pathDone.geometry.setDrawRange(0, Math.max(0, n));
-    this.pathAll.geometry.setDrawRange(0, Infinity);
+  }
+
+  // Path and closest-approach line, re-expressed relative to the camera in double precision, with the
+  // line object placed at the camera: three.js forms the model-view matrix in double precision on the
+  // CPU, so what reaches the GPU is small numbers near the camera and nothing shakes.
+  _updatePathRel() {
+    if (!this.enc || !this.pathPts) return;
+    const c = this.camera.position, P = this.pathPts, J = this.pathJds, N = J.length, jd = this.jd;
+    let n = 0; while (n < N && J[n] <= jd) n++;
+    const g = this.pathAll.geometry, pa = g.attributes.position.array, ca = g.attributes.color.array;
+    if (n !== this.pathSplit) {
+      for (let k = 0, o = 0; k <= N; k++, o += 3) {
+        const src = k < n ? k : k === n ? -1 : k - 1;
+        const from = src < 0 ? Math.max(0, Math.min(N - 1, n - 1)) : src;
+        ca[o] = this.pathCols[from * 3]; ca[o + 1] = this.pathCols[from * 3 + 1]; ca[o + 2] = this.pathCols[from * 3 + 2];
+      }
+      g.attributes.color.needsUpdate = true;
+      this.pathSplit = n;
+    }
+    const cx = c.x, cy = c.y, cz = c.z;
+    for (let k = 0, o = 0; k <= N; k++, o += 3) {
+      if (k === n) { pa[o] = this.objPos.x - cx; pa[o + 1] = this.objPos.y - cy; pa[o + 2] = this.objPos.z - cz; continue; }
+      const s = (k < n ? k : k - 1) * 3;
+      pa[o] = P[s] - cx; pa[o + 1] = P[s + 1] - cy; pa[o + 2] = P[s + 2] - cz;
+    }
+    g.attributes.position.needsUpdate = true;
+    this.pathAll.position.copy(c); this.pathDone.position.copy(c);
+    const lp = this.caLine.geometry.attributes.position.array, Q = this.caPts;
+    for (let k = 0; k < 6; k += 3) { lp[k] = Q[k] - cx; lp[k + 1] = Q[k + 1] - cy; lp[k + 2] = Q[k + 2] - cz; }
+    this.caLine.geometry.attributes.position.needsUpdate = true;
+    this.caLine.position.copy(c);
   }
 
   _frame() {
@@ -408,14 +455,22 @@ export class View3D {
       this._updateBodies();
       this._emitThrottled();
     }
-    if (this.enc) this._updateCamera();
+    if (this.enc) this._updateCamera(dt);
     this._render(dt);
     this.fpsWatch.tick(this.gfxChoice === 'auto');
   }
 
   _emitThrottled() { const t = performance.now(); if (!this._lastEmit || t - this._lastEmit > 80) { this._lastEmit = t; this._emit(); } }
 
-  _updateCamera() {
+  // How close the object is to Earth, 0 (beyond ~0.4 LD) to 1 (within ~15,000 km of Earth's centre).
+  _closeness() {
+    const r = this.objPos ? this.objPos.length() : Infinity, on = 150000, full = 15000;
+    return THREE.MathUtils.clamp(Math.log(on / r) / Math.log(on / full), 0, 1);
+  }
+
+  setCinematic(on) { this.cinematic = !!on; try { localStorage.setItem('neo.cine', on ? '1' : '0'); } catch (_) { /* ignore */ } this._emit(); }
+
+  _updateCamera(dt = 0) {
     const c = this.controls;
     if (this.mode === 'chase') {
       const delta = this.objPos.clone().sub(this.lastTarget || this.objPos);
@@ -432,7 +487,9 @@ export class View3D {
       this.camera.position.copy(this.objPos).add(dir.clone().multiplyScalar(this.radiusKm * 1.9)).add(new THREE.Vector3(0, 0, this.radiusKm * 0.25));
       this.camera.up.copy(Z_UP);
       this.camera.lookAt(this.camera.position.clone().add(dir));
+      this._shake(dt);
     }
+    if (this.mode !== 'cockpit') this.cine = 0;
     // Near plane scaled to the closest thing of interest.
     const dObj = this.camera.position.distanceTo(this.objPos);
     const dEarth = Math.max(this.camera.position.length() - EARTH_R, 1);
@@ -440,8 +497,48 @@ export class View3D {
     this.camera.updateProjectionMatrix();
   }
 
+  // Cockpit only, while the pass plays: a rumble that grows as the object nears Earth. Three summed
+  // sines per axis at unrelated frequencies, so it never repeats visibly; fades in and out smoothly.
+  _shake(dt) {
+    const target = this.cinematic && this.playing && this.mode === 'cockpit' ? this._closeness() : 0;
+    this.cine = (this.cine || 0) + (target - (this.cine || 0)) * (1 - Math.exp(-dt / 0.35));
+    if (this.cine < 0.002) return;
+    this._shakeT = (this._shakeT || 0) + dt;
+    const t = this._shakeT, k = this.cine * this.cine;
+    const n = (a, b, c2, p) => (Math.sin(t * a + p) + 0.55 * Math.sin(t * b + p * 1.7) + 0.3 * Math.sin(t * c2 + p * 2.3)) / 1.85;
+    const amp = 0.011 * k; // up to about 0.6 degrees
+    this.camera.rotateX(amp * n(9.1, 23.7, 57.3, 0.4));
+    this.camera.rotateY(amp * n(7.9, 19.3, 49.1, 1.9));
+    this.camera.rotateZ(amp * 0.5 * n(5.3, 13.9, 37.7, 3.1));
+  }
+
+  // Motion blur, cockpit only: how far Earth moved across the screen since the last frame sets the
+  // smear; still things stay sharp.
+  _updateBlur(dt) {
+    if (!this.post) return;
+    const on = this.mode === 'cockpit' && this.cinematic && this.cine > 0.01 && dt > 0;
+    if (!on) { this.post.setBlur({}); this._earthUv = null; return; }
+    const v = new THREE.Vector3(0, 0, 0).project(this.camera);
+    const behind = v.z > 1;
+    const uv = [(v.x + 1) / 2, (v.y + 1) / 2];
+    const prev = this._earthUv; this._earthUv = behind ? null : uv;
+    let motion = [0, 0];
+    if (prev && !behind && this.playing) {
+      motion = [(uv[0] - prev[0]) * 0.9, (uv[1] - prev[1]) * 0.9];
+      const L = Math.hypot(motion[0], motion[1]);
+      if (L > 0.25) motion = [0, 0]; else if (L > 0.12) motion = [motion[0] * 0.12 / L, motion[1] * 0.12 / L];
+    }
+    const d = this.camera.position.length();
+    const ang = Math.asin(Math.min(1, EARTH_R / Math.max(d, EARTH_R)));
+    const radius = behind ? 0 : Math.tan(ang) / Math.tan((this.camera.fov * Math.PI) / 360) / 2;
+    const k = this.cine;
+    this.post.setBlur({ amount: k, keep: this.playing ? Math.exp(-dt / (0.05 * k)) * 0.85 : 0, motion, center: uv, radius, aspect: this.camera.aspect });
+  }
+
   _render(dt = 0.016) {
     this.camera.updateMatrixWorld();
+    this._updatePathRel();
+    this._updateBlur(dt);
     if (this.enc && this.sunDir) {
       this.flare.update(this.camera, this.sunDir, [
         { center: new THREE.Vector3(0, 0, 0), radius: EARTH_R * 1.01 },

@@ -3,7 +3,8 @@
 // plus a screen-space lens flare that fades as Earth or the Moon covers the Sun.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { Pass } from 'three/addons/postprocessing/Pass.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { CopyShader } from 'three/addons/shaders/CopyShader.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -16,6 +17,68 @@ class StackPass extends Pass {
     renderer.clear();
     this.draw(renderer);
   }
+}
+
+// Cinematic motion blur for the cockpit view. Two parts:
+//  - a directional smear inside (and just around) Earth's disc, along how far Earth moved on screen
+//    since the last frame, like a film camera's shutter;
+//  - a short frame-to-frame persistence (time constant, so it does not depend on frame rate), which
+//    leaves still things such as the stars sharp and blurs only what moves.
+const MotionBlurShader = {
+  uniforms: {
+    tDiffuse: { value: null }, tPrev: { value: null }, keep: { value: 0 }, amount: { value: 0 },
+    motion: { value: new THREE.Vector2() }, center: { value: new THREE.Vector2(0.5, 0.5) }, radius: { value: 0 }, aspect: { value: 1 },
+  },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `
+    uniform sampler2D tDiffuse, tPrev; uniform float keep, amount, radius, aspect; uniform vec2 motion, center; varying vec2 vUv;
+    void main(){
+      vec4 cur = texture2D(tDiffuse, vUv);
+      if (amount > 0.0 && radius > 0.0) {
+        vec2 d = vUv - center; d.x *= aspect;
+        float reach = radius + length(motion * vec2(aspect, 1.0));
+        float m = 1.0 - smoothstep(reach, reach * 1.12 + 0.003, length(d));
+        if (m > 0.0) {
+          vec4 acc = vec4(0.0);
+          for (int k = 0; k < 16; k++) { float t = float(k) / 15.0 - 0.5; acc += texture2D(tDiffuse, vUv - motion * t); }
+          cur = mix(cur, acc / 16.0, m * amount);
+        }
+      }
+      gl_FragColor = mix(cur, texture2D(tPrev, vUv), keep);
+    }`,
+};
+
+class MotionBlurPass extends Pass {
+  constructor(w, h) {
+    super();
+    const o = { type: THREE.HalfFloatType };
+    this.prev = new THREE.WebGLRenderTarget(w, h, o); this.next = new THREE.WebGLRenderTarget(w, h, o);
+    this.mat = new THREE.ShaderMaterial({ ...MotionBlurShader, uniforms: THREE.UniformsUtils.clone(MotionBlurShader.uniforms) });
+    this.copy = new THREE.ShaderMaterial({ ...CopyShader, uniforms: THREE.UniformsUtils.clone(CopyShader.uniforms) });
+    this.quad = new FullScreenQuad(this.mat);
+    this.enabled = false; this.fresh = true;
+  }
+  set({ amount = 0, keep = 0, motion = [0, 0], center = [0.5, 0.5], radius = 0, aspect = 1 }) {
+    const on = amount > 0.002 || keep > 0.01;
+    if (on && !this.enabled) this.fresh = true;
+    this.enabled = on;
+    const u = this.mat.uniforms;
+    u.amount.value = amount; u.keep.value = this.fresh ? 0 : keep; u.radius.value = radius; u.aspect.value = aspect;
+    u.motion.value.set(motion[0], motion[1]); u.center.value.set(center[0], center[1]);
+  }
+  setSize(w, h) { this.prev.setSize(w, h); this.next.setSize(w, h); this.fresh = true; }
+  render(renderer, writeBuffer, readBuffer) {
+    this.mat.uniforms.tDiffuse.value = readBuffer.texture;
+    this.mat.uniforms.tPrev.value = this.prev.texture;
+    this.quad.material = this.mat;
+    renderer.setRenderTarget(this.next); this.quad.render(renderer);
+    this.copy.uniforms.tDiffuse.value = this.next.texture;
+    this.quad.material = this.copy;
+    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer); this.quad.render(renderer);
+    [this.prev, this.next] = [this.next, this.prev];
+    this.fresh = false;
+  }
+  dispose() { this.prev.dispose(); this.next.dispose(); this.mat.dispose(); this.copy.dispose(); this.quad.dispose(); }
 }
 
 const GradeShader = {
@@ -42,10 +105,11 @@ export class PostFX {
     this.rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(renderer, this.rt);
     this.stack = new StackPass(draw);
+    this.blur = new MotionBlurPass(size.x, size.y);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.65, 0.55, 0.92);
     this.output = new OutputPass();
     this.grade = new ShaderPass(GradeShader);
-    for (const p of [this.stack, this.bloom, this.output, this.grade]) this.composer.addPass(p);
+    for (const p of [this.stack, this.blur, this.bloom, this.output, this.grade]) this.composer.addPass(p);
   }
 
   configure({ bloom = true, bloomStrength = 0.65, grade = true, samples = 4 }) {
@@ -69,7 +133,9 @@ export class PostFX {
     this.composer.render(dt);
   }
 
-  dispose() { this.composer.dispose(); this.rt.dispose(); }
+  setBlur(opts) { this.blur.set(opts); }
+
+  dispose() { this.composer.dispose(); this.rt.dispose(); this.blur.dispose(); }
 }
 
 // ---------------------------------------------------------------- lens flare

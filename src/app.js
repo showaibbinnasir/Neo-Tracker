@@ -494,6 +494,7 @@ function wire3dControls() {
     const [a, b] = v.window; v.setTime(a + (b - a) * (Number(e.target.value) / 1000));
   });
   $('#chk-comet').addEventListener('change', (e) => v.setCometEffects(e.target.checked));
+  $('#chk-cine').addEventListener('change', (e) => v.setCinematic(e.target.checked));
   $('#chk-labels').addEventListener('change', (e) => { v.showLabels = e.target.checked; });
   const skyPref = (k, def) => { try { const x = localStorage.getItem(k); return x == null ? def : x === '1'; } catch (_) { return def; } };
   const skySave = (k, on) => { try { localStorage.setItem(k, on ? '1' : '0'); } catch (_) { /* storage unavailable */ } };
@@ -580,6 +581,7 @@ function updateHud(s) {
   $('#cam-hint').textContent = HINTS[s.mode];
   $$('#cam-mode button').forEach((x) => x.classList.toggle('active', x.dataset.mode === s.mode));
   $('#chk-comet').checked = !!s.cometOn;
+  $('#chk-cine').checked = !!s.cinematic;
 }
 
 // ------------------------------------------------------------------ path map
